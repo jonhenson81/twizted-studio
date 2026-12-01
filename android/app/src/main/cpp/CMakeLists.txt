@@ -14,9 +14,15 @@ set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
 set(GGML_VULKAN ON CACHE BOOL "" FORCE)
 set(GGML_OPENMP ON CACHE BOOL "" FORCE)
-add_subdirectory(llama.cpp)
+# The Android source tree's llama.cpp symlink resolves inside android/ and is
+# broken in CI. Point directly at the checked-out root-level Git submodule.
+set(LLAMA_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../../core-cpp/llama.cpp")
+add_subdirectory("${LLAMA_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama")
 add_library(twizted_llama SHARED twizted_llama_bridge.cpp twizted_jni.cpp)
-target_include_directories(twizted_llama PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/include ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/ggml/include)
+target_include_directories(twizted_llama PRIVATE
+    "${LLAMA_SOURCE_DIR}/include"
+    "${LLAMA_SOURCE_DIR}/ggml/include"
+)
 find_library(log-lib log)
 find_library(android-lib android)
 find_library(vulkan-lib vulkan)
