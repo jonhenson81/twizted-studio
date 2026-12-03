@@ -307,11 +307,48 @@ class MainActivity : ComponentActivity() {
                         else -> {
                             Text(project.title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Text("WORLD & STORY REFERENCE", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                            Text("Notes are saved separately for each book.", color = Muted, fontSize = 11.sp)
-                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                BibleField("CHARACTERS", "Names, appearance, motives, relationships…", project.characters) { v -> updateProject { it.copy(characters = v) } }
-                                BibleField("LOCATIONS", "Places, atmosphere, geography…", project.locations) { v -> updateProject { it.copy(locations = v) } }
-                                BibleField("LORE & STORY RULES", "History, worldbuilding, timelines, rules…", project.lore) { v -> updateProject { it.copy(lore = v) } }
+                            Text("Build a reference collection for this book.", color = Muted, fontSize = 11.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Characters", "Locations", "Lore").forEach { category ->
+                                    FilterChip(selected = selectedBibleCategory == category, onClick = { selectedBibleCategory = category },
+                                        label = { Text(category) })
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(selectedBibleCategory.uppercase(), color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Spacer(Modifier.weight(1f))
+                                Button(onClick = {
+                                    editingBibleEntryId = null
+                                    draftBibleTitle = ""
+                                    draftBibleDetails = ""
+                                    showBibleEntryDialog = true
+                                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) { Text("+ Add entry") }
+                            }
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                val entries = bibleEntries(selectedBibleCategory)
+                                if (entries.isEmpty()) Text("No entries yet. Add your first reference.", color = Muted)
+                                entries.forEach { entry ->
+                                    Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(12.dp)) {
+                                            Text(entry.title, color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                            if (entry.details.isNotBlank()) {
+                                                Spacer(Modifier.height(5.dp))
+                                                Text(entry.details, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                                            }
+                                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                                TextButton(onClick = {
+                                                    editingBibleEntryId = entry.id
+                                                    draftBibleTitle = entry.title
+                                                    draftBibleDetails = entry.details
+                                                    showBibleEntryDialog = true
+                                                }) { Text("Edit") }
+                                                TextButton(onClick = { updateBibleEntries(selectedBibleCategory) { list -> list.filterNot { it.id == entry.id } } }) {
+                                                    Text("Delete", color = Color(0xFFE39AAB))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -344,6 +381,27 @@ class MainActivity : ComponentActivity() {
                             showNewChapter = false
                         }) { Text("Add") } },
                         dismissButton = { TextButton(onClick = { showNewChapter = false }) { Text("Cancel") } })
+                }
+                if (showBibleEntryDialog) {
+                    AlertDialog(onDismissRequest = { showBibleEntryDialog = false },
+                        title = { Text(if (editingBibleEntryId == null) "New ${selectedBibleCategory.lowercase()} entry" else "Edit entry") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedTextField(value = draftBibleTitle, onValueChange = { draftBibleTitle = it },
+                                    label = { Text("Name / title") }, singleLine = true)
+                                OutlinedTextField(value = draftBibleDetails, onValueChange = { draftBibleDetails = it },
+                                    label = { Text("Details, traits, history, notes…") }, minLines = 4)
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = {
+                            val entry = BibleEntry(editingBibleEntryId ?: "bible-${System.currentTimeMillis()}",
+                                draftBibleTitle.trim().ifBlank { "Untitled entry" }, draftBibleDetails.trim())
+                            updateBibleEntries(selectedBibleCategory) { list ->
+                                if (editingBibleEntryId == null) list + entry else list.map { if (it.id == editingBibleEntryId) entry else it }
+                            }
+                            showBibleEntryDialog = false
+                        }) { Text("Save entry") } },
+                        dismissButton = { TextButton(onClick = { showBibleEntryDialog = false }) { Text("Cancel") } })
                 }
             }
         }
