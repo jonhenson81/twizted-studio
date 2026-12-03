@@ -949,11 +949,17 @@ class MainActivity : ComponentActivity() {
                                         if (project.synopsis.isNotBlank()) appendLine("Book synopsis: " + project.synopsis.take(500))
                                         if (project.notes.isNotBlank()) appendLine("Project notes: " + project.notes.take(600))
                                         append("Chapter: ").append(chapter?.title ?: "Not selected").appendLine()
-                                        val references = (project.characterEntries + project.locationEntries + project.loreEntries + project.researchEntries).take(8)
+                                        val references = listOf(
+                                            "Characters" to project.characterEntries,
+                                            "Locations" to project.locationEntries,
+                                            "Lore" to project.loreEntries,
+                                            "Research" to project.researchEntries
+                                        ).flatMap { (category, entries) -> entries.map { category to it } }.take(8)
                                         if (references.isNotEmpty()) {
-                                            appendLine("Story reference notes:")
-                                            references.forEach { entry ->
-                                                append("- ").append(entry.title).append(": ").append(entry.details.take(180)).appendLine()
+                                            appendLine("Story reference notes (category labels are authoritative):")
+                                            references.forEach { (category, entry) ->
+                                                append("- [").append(category).append("] ").append(entry.title)
+                                                    .append(": ").append(entry.details.take(180)).appendLine()
                                             }
                                         }
                                         val activeDraft = if (activeWritingView == "Edited") chapter?.editedBody.orEmpty() else chapter?.body.orEmpty()
