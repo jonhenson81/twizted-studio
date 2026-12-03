@@ -88,6 +88,25 @@ class MainActivity : ComponentActivity() {
         val engineVer = runCatching { nativeEngineVersion() }.getOrDefault("Native engine unavailable")
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel, primary = Purple, onBackground = Paper, onSurface = Paper)) {
+                }
+                var projects by remember { mutableStateOf(decodeProjects(prefs.getString("projects_json", null), prefs)) }
+                var selectedProjectId by remember { mutableStateOf(projects.first().id) }
+                var selectedChapterId by remember { mutableStateOf(projects.first().chapters.firstOrNull()?.id.orEmpty()) }
+                var activeTab by remember { mutableStateOf("Library") }
+                var saved by remember { mutableStateOf(true) }
+                var showNewProject by remember { mutableStateOf(false) }
+                var showNewChapter by remember { mutableStateOf(false) }
+                var draftName by remember { mutableStateOf("") }
+                val project = projects.firstOrNull { it.id == selectedProjectId } ?: projects.first()
+                val chapter = project.chapters.firstOrNull { it.id == selectedChapterId } ?: project.chapters.firstOrNull()
+
+                fun updateProject(transform: (ProjectData) -> ProjectData) {
+                    projects = projects.map { if (it.id == project.id) transform(it) else it }
+                }
+                fun updateChapter(transform: (ChapterData) -> ChapterData) {
+                    updateProject { p -> p.copy(chapters = p.chapters.map { if (it.id == chapter?.id) transform(it) else it }) }
+                }
+
                 val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                     if (uri != null) runCatching {
                         contentResolver.openOutputStream(uri)?.use { it.write(encodeProjects(projects).toByteArray(Charsets.UTF_8)) }
@@ -117,24 +136,6 @@ class MainActivity : ComponentActivity() {
                             ?: error("Could not read the selected manuscript")
                         updateChapter { it.copy(body = text) }
                     }
-                }
-                var projects by remember { mutableStateOf(decodeProjects(prefs.getString("projects_json", null), prefs)) }
-                var selectedProjectId by remember { mutableStateOf(projects.first().id) }
-                var selectedChapterId by remember { mutableStateOf(projects.first().chapters.firstOrNull()?.id.orEmpty()) }
-                var activeTab by remember { mutableStateOf("Library") }
-                var saved by remember { mutableStateOf(true) }
-                var showNewProject by remember { mutableStateOf(false) }
-                var showNewChapter by remember { mutableStateOf(false) }
-                var draftName by remember { mutableStateOf("") }
-                val project = projects.firstOrNull { it.id == selectedProjectId } ?: projects.first()
-                val chapter = project.chapters.firstOrNull { it.id == selectedChapterId } ?: project.chapters.firstOrNull()
-
-                fun updateProject(transform: (ProjectData) -> ProjectData) {
-                    projects = projects.map { if (it.id == project.id) transform(it) else it }
-                }
-                fun updateChapter(transform: (ChapterData) -> ChapterData) {
-                    updateProject { p -> p.copy(chapters = p.chapters.map { if (it.id == chapter?.id) transform(it) else it }) }
-                }
 
                 LaunchedEffect(projects) {
                     saved = false
