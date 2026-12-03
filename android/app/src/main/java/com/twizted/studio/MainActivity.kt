@@ -1000,7 +1000,8 @@ private fun xmlEscape(value: String): String = value.replace("&", "&amp;").repla
     .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
 
 private fun writeBookEpub(output: java.io.OutputStream, book: ProjectData, edited: Boolean) {
-    ZipOutputStream(output).use { zip ->
+    val archive = java.io.ByteArrayOutputStream()
+    ZipOutputStream(archive).use { zip ->
         val mime = "application/epub+zip".toByteArray(Charsets.US_ASCII)
         val crc = CRC32().apply { update(mime) }
         val mimetype = ZipEntry("mimetype").apply {
@@ -1066,5 +1067,45 @@ ${book.chapters.mapIndexed { index, chapter -> "<li><a href=\"chapter-${index + 
 <item id="style" href="style.css" media-type="text/css"/>
 $manifestItems
 </manifest><spine>$spineItems</spine></package>""")
+        add("OEBPS/style.css", """
+body { font-family: serif; line-height: 1.55; margin: 5%; }
+h1, h2 { color: #382b50; page-break-after: avoid; }
+h1 { text-align: center; margin: 2em 0 1em; }
+.author { text-align: center; font-style: italic; }
+p { margin: 0.55em 0; text-indent: 1.2em; }
+""")
     }
+    val bytes = archive.toByteArray()
+    val entries = linkedMapOf<String, ByteArray>()
+    java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { input ->
+        val first = input.nextEntry ?: error("EPUB archive is empty")
+        check(first.name == "mimetype" && first.method == ZipEntry.STORED) {
+            "EPUB mimetype must be the first uncompressed entry"
+        }
+        check(String(input.readBytes(), Charsets.US_ASCII) == "application/epub+zip") {
+            "EPUB mimetype declaration is invalid"
+        }
+        input.closeEntry()
+        var entry = input.nextEntry
+        while (entry != null) {
+            entries[entry.name] = input.readBytes()
+            input.closeEntry()
+            entry = input.nextEntry
+        }
+    }
+    val required = listOf("META-INF/container.xml", "OEBPS/content.opf", "OEBPS/nav.xhtml",
+        "OEBPS/front-matter.xhtml", "OEBPS/style.css")
+    required.forEach { check(entries.containsKey(it)) { "EPUB is missing required file: $it" } }
+    book.chapters.indices.forEach { index ->
+        check(entries.containsKey("OEBPS/chapter-${index + 1}.xhtml")) {
+            "EPUB is missing chapter ${index + 1}"
+        }
+    }
+    entries.filterKeys { it.endsWith(".xml") || it.endsWith(".opf") || it.endsWith(".xhtml") }
+        .forEach { (_, content) ->
+            val parser = android.util.Xml.newPullParser()
+            parser.setInput(java.io.StringReader(String(content, Charsets.UTF_8)))
+            while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) { }
+        }
+    output.write(bytes)
 }
