@@ -697,6 +697,13 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             OutlinedTextField(value = aiPrompt, onValueChange = { aiPrompt = it }, label = { Text("Writing prompt") }, minLines = 4, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                            val promptTokenEstimate = (aiPrompt.trim().length + 3) / 4
+                            Text(
+                                "${aiPrompt.length} characters • about ${promptTokenEstimate} tokens before book context",
+                                color = if (promptTokenEstimate > 1200) Color(0xFFE3B6C2) else Muted,
+                                fontSize = 10.sp
+                            )
+                            Text("The book details, Story Bible, and chapter excerpts also use the model's context window.", color = Muted, fontSize = 10.sp)
                             Text("RESPONSE LENGTH", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("Quick" to 96, "Standard" to 180, "Extended" to 256).forEach { (label, tokens) ->
