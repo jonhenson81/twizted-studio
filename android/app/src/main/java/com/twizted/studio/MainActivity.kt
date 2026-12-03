@@ -321,18 +321,39 @@ class MainActivity : ComponentActivity() {
                                     Spacer(Modifier.weight(1f))
                                     Text("${wordCount(displayedText)} words", color = Muted, fontSize = 11.sp)
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { manuscriptImportLauncher.launch(arrayOf("text/plain", "text/*")) }) { Text("Import .txt") }
-                                    TextButton(onClick = {
-                                        val safeName = chapter.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "chapter" }
-                                        manuscriptExportLauncher.launch("$safeName.txt")
-                                    }) { Text("Export .txt") }
+                                if (activeWritingView != "Preview") {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (activeWritingView == "Manuscript") {
+                                            TextButton(onClick = { manuscriptImportLauncher.launch(arrayOf("text/plain", "text/*")) }) { Text("Import .txt") }
+                                        }
+                                        TextButton(onClick = {
+                                            val safeName = chapter.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "chapter" }
+                                            manuscriptExportLauncher.launch("$safeName-${activeWritingView.lowercase()}.txt")
+                                        }) { Text("Export .txt") }
+                                    }
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                OutlinedTextField(value = chapter.body, onValueChange = { v -> updateChapter { it.copy(body = v) } },
-                                    placeholder = { Text("Your story begins here…", color = Muted) },
-                                    modifier = Modifier.fillMaxWidth().weight(1f), colors = fieldColors(),
-                                    textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 16.sp, lineHeight = 26.sp))
+                                if (activeWritingView == "Preview") {
+                                    Surface(color = Color(0xFFF5F0E8), shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth().weight(1f)) {
+                                        Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState())) {
+                                            Text(project.title, color = Color(0xFF71627B), fontSize = 11.sp, letterSpacing = 1.sp)
+                                            Spacer(Modifier.height(16.dp))
+                                            Text(chapter.title, color = Color(0xFF211D25), fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                                                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                            Spacer(Modifier.height(18.dp))
+                                            Text(displayedText.ifBlank { "Your chapter preview will appear here." },
+                                                color = Color(0xFF29242D), fontSize = 16.sp, lineHeight = 27.sp)
+                                        }
+                                    }
+                                } else {
+                                    OutlinedTextField(value = displayedText, onValueChange = { v ->
+                                        if (activeWritingView == "Edited") updateChapter { it.copy(editedBody = v) }
+                                        else updateChapter { it.copy(body = v) }
+                                    }, placeholder = { Text(if (activeWritingView == "Edited") "Your edited version…" else "Your story begins here…", color = Muted) },
+                                        modifier = Modifier.fillMaxWidth().weight(1f), colors = fieldColors(),
+                                        textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 16.sp, lineHeight = 26.sp))
+                                }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     if (project.chapters.size > 1) TextButton(onClick = {
                                         val remaining = project.chapters.filterNot { it.id == chapter.id }
