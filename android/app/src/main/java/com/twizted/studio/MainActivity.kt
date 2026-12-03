@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity() {
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
                 var aiBusy by remember { mutableStateOf(false) }
+                var showAiReplaceConfirm by remember { mutableStateOf(false) }
                 var pendingBookExport by remember { mutableStateOf<String?>(null) }
                 var pendingBookPdf by remember { mutableStateOf<Pair<ProjectData, Boolean>?>(null) }
                 var pendingBookEpub by remember { mutableStateOf<Pair<ProjectData, Boolean>?>(null) }
@@ -734,12 +735,41 @@ class MainActivity : ComponentActivity() {
                             if (aiResult.isNotBlank()) {
                                 Text("SUGGESTED TEXT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Text(aiResult, color = Paper, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()))
-                                if (!aiResult.startsWith("AI Core error") && chapter != null) TextButton(onClick = {
-                                    updateChapter { current -> current.copy(editedBody = current.editedBody + System.lineSeparator() + System.lineSeparator() + aiResult) }
-                                    activeTab = "Write"
-                                    activeWritingView = "Edited"
-                                    ioMessage = "Suggestion added to edited draft; original manuscript preserved."
-                                }) { Text("Add to edited draft") }
+                                if (!aiResult.startsWith("AI Core error") && chapter != null) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = {
+                                            updateChapter { current ->
+                                                val separator = if (current.editedBody.isBlank()) "" else System.lineSeparator() + System.lineSeparator()
+                                                current.copy(editedBody = current.editedBody + separator + aiResult)
+                                            }
+                                            activeTab = "Write"
+                                            activeWritingView = "Edited"
+                                            ioMessage = "Suggestion appended to edited draft; original manuscript preserved."
+                                        }, modifier = Modifier.weight(1f)) { Text("Append to edited") }
+                                        TextButton(onClick = { showAiReplaceConfirm = true }, modifier = Modifier.weight(1f)) {
+                                            Text("Replace edited chapter", color = Color(0xFFE3B6C2))
+                                        }
+                                    }
+                                }
+                            }
+                            if (showAiReplaceConfirm) {
+                                AlertDialog(
+                                    onDismissRequest = { showAiReplaceConfirm = false },
+                                    title = { Text("Replace edited chapter?") },
+                                    text = { Text("This replaces the entire edited version of “${chapter?.title ?: "this chapter"}” with the generated suggestion. The original manuscript remains unchanged. Save a chapter version first if you may need the current edited text.") },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            updateChapter { it.copy(editedBody = aiResult) }
+                                            showAiReplaceConfirm = false
+                                            activeTab = "Write"
+                                            activeWritingView = "Edited"
+                                            ioMessage = "Edited chapter replaced with the AI suggestion. Original manuscript preserved."
+                                        }) { Text("Replace edited chapter") }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showAiReplaceConfirm = false }) { Text("Cancel") }
+                                    }
+                                )
                             }
                         }
                         else -> {
