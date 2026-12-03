@@ -890,8 +890,8 @@ private fun writeBookEpub(output: java.io.OutputStream, book: ProjectData, edite
             val body = if (edited) chapter.editedBody else chapter.body
             val paragraphs = body.split(Regex("\\r?\\n\\s*\\r?\\n"))
                 .filter { it.isNotBlank() }
-                .joinToString("\\n") { paragraph ->
-                    "<p>" + xmlEscape(paragraph.trim()).replace("\\n", "<br/>") + "</p>"
+                .joinToString("\n") { paragraph ->
+                    "<p>" + xmlEscape(paragraph.trim()).replace("\n", "<br/>") + "</p>"
                 }
             add("OEBPS/$fileName", """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
@@ -904,12 +904,12 @@ $paragraphs
         add("OEBPS/style.css", """body { font-family: serif; line-height: 1.55; margin: 5%; } h1 { text-align: center; margin: 2em 0; } p { text-indent: 1.2em; margin: 0.5em 0; }""")
         val manifestItems = chapterFiles.mapIndexed { index, file ->
             """<item id="chapter${index + 1}" href="$file" media-type="application/xhtml+xml"/>"""
-        }.joinToString("\\n")
-        val spineItems = chapterFiles.indices.joinToString("\\n") { index -> """<itemref idref="chapter${index + 1}"/>""" }
+        }.joinToString("\n")
+        val spineItems = chapterFiles.indices.joinToString("\n") { index -> """<itemref idref="chapter${index + 1}"/>""" }
         add("OEBPS/nav.xhtml", """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
 <head><title>Contents</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>
-${book.chapters.mapIndexed { index, chapter -> """<li><a href="chapter-${index + 1}.xhtml">${xmlEscape(chapter.title)}</a></li>""" }.joinToString("\\n")}
+${book.chapters.mapIndexed { index, chapter -> "<li><a href=\\"chapter-${index + 1}.xhtml\\">${xmlEscape(chapter.title)}</a></li>" }.joinToString("\\n")}
 </ol></nav></body></html>""")
         add("OEBPS/content.opf", """<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="en">
