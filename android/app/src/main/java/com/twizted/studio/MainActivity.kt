@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
                 var recoveryChoices by remember { mutableStateOf<List<File>>(emptyList()) }
                 var showRevisionDialog by remember { mutableStateOf(false) }
                 var showFindReplace by remember { mutableStateOf(false) }
+                var showExportMenu by remember { mutableStateOf(false) }
                 var findText by remember { mutableStateOf("") }
                 var replaceText by remember { mutableStateOf("") }
                 var revisionChoices by remember { mutableStateOf<List<ChapterRevision>>(emptyList()) }
@@ -620,31 +621,56 @@ class MainActivity : ComponentActivity() {
                                             showRevisionDialog = true
                                         }) { Text("History (${chapter.revisions.size})") }
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         if (activeWritingView == "Manuscript") {
                                             TextButton(onClick = { manuscriptImportLauncher.launch(arrayOf("text/plain", "text/*")) }) { Text("Import .txt") }
                                         }
-                                        TextButton(onClick = {
-                                            val safeName = chapter.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "chapter" }
-                                            manuscriptExportLauncher.launch("$safeName-${activeWritingView.lowercase()}.txt")
-                                        }) { Text("Export chapter") }
-                                        TextButton(onClick = {
-                                            pendingBookEpub = project to (activeWritingView == "Edited")
-                                            val safeEpubName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
-                                            bookEpubExportLauncher.launch("$safeEpubName-${if (activeWritingView == "Edited") "edited" else "manuscript"}.epub")
-                                        }) { Text("Export EPUB") }
-                                        TextButton(onClick = {
-                                            val edited = activeWritingView == "Edited"
-                                            pendingBookPdf = project to edited
-                                            val safePdfName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
-                                            bookPdfExportLauncher.launch("$safePdfName-${if (edited) "edited" else "manuscript"}.pdf")
-                                        }) { Text("Export PDF") }
-                                        TextButton(onClick = {
-                                            val edited = activeWritingView == "Edited"
-                                            pendingBookExport = buildBookText(project, edited)
-                                            val safeBookName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
-                                            bookExportLauncher.launch("$safeBookName-${if (edited) "edited" else "manuscript"}.txt")
-                                        }) { Text("Export full book") }
+                                        Spacer(Modifier.weight(1f))
+                                        Box {
+                                            OutlinedButton(onClick = { showExportMenu = true }) { Text("Export  ▾") }
+                                            DropdownMenu(
+                                                expanded = showExportMenu,
+                                                onDismissRequest = { showExportMenu = false }
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Export chapter (.txt)") },
+                                                    onClick = {
+                                                        showExportMenu = false
+                                                        val safeName = chapter.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "chapter" }
+                                                        manuscriptExportLauncher.launch("$safeName-${activeWritingView.lowercase()}.txt")
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Export full book (.txt)") },
+                                                    onClick = {
+                                                        showExportMenu = false
+                                                        val edited = activeWritingView == "Edited"
+                                                        pendingBookExport = buildBookText(project, edited)
+                                                        val safeBookName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
+                                                        bookExportLauncher.launch("$safeBookName-${if (edited) "edited" else "manuscript"}.txt")
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Export as EPUB") },
+                                                    onClick = {
+                                                        showExportMenu = false
+                                                        pendingBookEpub = project to (activeWritingView == "Edited")
+                                                        val safeEpubName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
+                                                        bookEpubExportLauncher.launch("$safeEpubName-${if (activeWritingView == "Edited") "edited" else "manuscript"}.epub")
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Export as PDF") },
+                                                    onClick = {
+                                                        showExportMenu = false
+                                                        val edited = activeWritingView == "Edited"
+                                                        pendingBookPdf = project to edited
+                                                        val safePdfName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
+                                                        bookPdfExportLauncher.launch("$safePdfName-${if (edited) "edited" else "manuscript"}.pdf")
+                                                    }
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 Spacer(Modifier.height(6.dp))
