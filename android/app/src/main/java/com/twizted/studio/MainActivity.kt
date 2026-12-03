@@ -203,6 +203,11 @@ class MainActivity : ComponentActivity() {
                 var draftCopyright by remember { mutableStateOf("") }
                 var draftAcknowledgements by remember { mutableStateOf("") }
                 var draftStatus by remember { mutableStateOf("Draft") }
+                LaunchedEffect(selectedProjectId, selectedChapterId, activeWritingView) {
+                    showFindReplace = false
+                    findText = ""
+                    replaceText = ""
+                }
                 val project = projects.firstOrNull { it.id == selectedProjectId } ?: projects.first()
                 val chapter = project.chapters.firstOrNull { it.id == selectedChapterId } ?: project.chapters.firstOrNull()
 
