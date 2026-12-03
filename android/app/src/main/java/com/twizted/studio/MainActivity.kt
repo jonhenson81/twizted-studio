@@ -22,6 +22,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -38,11 +40,14 @@ import java.util.zip.ZipOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-private val Ink = Color(0xFF101019)
-private val Panel = Color(0xFF1B1B29)
-private val Purple = Color(0xFFB69CFF)
-private val Muted = Color(0xFFAAA8BC)
-private val Paper = Color(0xFFF0EDF8)
+private val Ink = Color(0xFF0B0915)
+private val Panel = Color(0xFF171326)
+private val Purple = Color(0xFFC4A7FF)
+private val Muted = Color(0xFFB8B1CA)
+private val Paper = Color(0xFFF7F2FF)
+private val Nebula = Color(0xFF25183D)
+private val Starlight = Color(0xFFE5D7FF)
+private val AccentGlow = Color(0xFF8B63D9)
 
 private data class ChapterRevision(val id: String, val createdAt: Long, val edited: Boolean, val content: String)
 private data class ChapterData(val id: String, val title: String, val body: String = "", val editedBody: String = "", val revisions: List<ChapterRevision> = emptyList())
@@ -229,6 +234,8 @@ class MainActivity : ComponentActivity() {
                 var draftCopyright by remember { mutableStateOf("") }
                 var draftAcknowledgements by remember { mutableStateOf("") }
                 var draftStatus by remember { mutableStateOf("Draft") }
+                val screenWidthDp = LocalConfiguration.current.screenWidthDp
+                val wideLayout = screenWidthDp >= 600
                 LaunchedEffect(selectedProjectId, selectedChapterId, activeWritingView) {
                     showFindReplace = false
                     findText = ""
@@ -397,35 +404,66 @@ class MainActivity : ComponentActivity() {
                     saved = true
                 }
 
-                Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
-                    Spacer(Modifier.height(12.dp))
+                Column(
+                    Modifier.fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF171027), Ink, Color(0xFF090811))))
+                        .statusBarsPadding().navigationBarsPadding()
+                        .padding(horizontal = if (wideLayout) 28.dp else 16.dp)
+                ) {
+                    Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.weight(1f)) {
-                            Text("TWIZTED STUDIO", color = Paper, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                            Text("YOUR OFFLINE WRITING SPACE", color = Muted, fontSize = 9.sp, letterSpacing = 1.7.sp)
+                        Surface(
+                            color = Nebula,
+                            shape = RoundedCornerShape(15.dp),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("✦", color = Starlight, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
-                        Surface(color = Color(0xFF29233B), shape = RoundedCornerShape(20.dp)) {
-                            Text(if (saved) " SAVED " else " SAVING ", color = Purple, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("TWIZTED STUDIO", color = Paper, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.35.sp)
+                            Text("THE AUTHOR'S COSMIC ARCHIVE", color = Muted, fontSize = 9.sp, letterSpacing = 1.55.sp)
+                        }
+                        Surface(color = Color(0xFF2B2140), shape = RoundedCornerShape(20.dp)) {
+                            Text(if (saved) "✦ SAVED" else "◌ SAVING", color = Purple, fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp))
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(18.dp))
                     if (ioMessage.isNotBlank()) {
                         TextButton(onClick = { ioMessage = "" }, modifier = Modifier.fillMaxWidth()) {
                             Text(ioMessage, color = if (ioMessage.contains("failed", ignoreCase = true)) Color(0xFFE39AAB) else Purple,
                                 fontSize = 11.sp, maxLines = 2)
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf("Library", "Write", "Story Bible", "AI Core").forEach { tab ->
                             val chosen = activeTab == tab
-                            Surface(onClick = { activeTab = tab }, color = if (chosen) Color(0xFF342B4D) else Panel,
-                                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                                Text(tab, color = if (chosen) Purple else Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 12.dp))
+                            Surface(
+                                onClick = { activeTab = tab },
+                                color = if (chosen) Color(0xFF493466) else Color(0xAA171326),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.padding(vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        when (tab) { "Library" -> "✧"; "Write" -> "✎"; "Story Bible" -> "❖"; else -> "✦" },
+                                        color = if (chosen) Starlight else Muted, fontSize = 14.sp
+                                    )
+                                    Text(tab, color = if (chosen) Paper else Muted, fontSize = 10.sp,
+                                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+                                        textAlign = TextAlign.Center, maxLines = 1)
+                                }
                             }
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     when (activeTab) {
                         "Library" -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -449,10 +487,17 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(8.dp))
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 projects.forEach { item ->
-                                    Surface(color = if (item.id == selectedProjectId) Color(0xFF29233B) else Panel,
-                                        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.padding(14.dp)) {
-                                            Text(item.title, color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                    Surface(
+                                        color = if (item.id == selectedProjectId) Color(0xFF302044) else Color(0xE6171326),
+                                        shape = RoundedCornerShape(19.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(Modifier.padding(if (wideLayout) 20.dp else 15.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text("✧", color = AccentGlow, fontSize = 18.sp)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(item.title, color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                            }
                                             val metaLine = listOf(item.author, item.genre, item.series).filter { it.isNotBlank() }.joinToString(" • ")
                                             if (metaLine.isNotBlank()) Text(metaLine, color = Muted, fontSize = 11.sp)
                                             if (item.synopsis.isNotBlank()) Text(item.synopsis, color = Muted, fontSize = 12.sp, maxLines = 2)
@@ -891,9 +936,13 @@ class MainActivity : ComponentActivity() {
                                 val entries = bibleEntries(selectedBibleCategory)
                                 if (entries.isEmpty()) Text("No entries yet. Add your first reference.", color = Muted)
                                 entries.forEach { entry ->
-                                    Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.padding(12.dp)) {
-                                            Text(entry.title, color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Surface(color = Color(0xE6191428), shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(if (wideLayout) 18.dp else 13.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text("✧", color = AccentGlow, fontSize = 16.sp)
+                                                Spacer(Modifier.width(7.dp))
+                                                Text(entry.title, color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                            }
                                             if (entry.details.isNotBlank()) {
                                                 Spacer(Modifier.height(5.dp))
                                                 Text(entry.details, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
