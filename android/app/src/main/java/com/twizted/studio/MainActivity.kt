@@ -909,7 +909,7 @@ $paragraphs
         add("OEBPS/nav.xhtml", """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
 <head><title>Contents</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>
-${book.chapters.mapIndexed { index, chapter -> "<li><a href=\\"chapter-${index + 1}.xhtml\\">${xmlEscape(chapter.title)}</a></li>" }.joinToString("\\n")}
+${book.chapters.mapIndexed { index, chapter -> "<li><a href=\"chapter-${index + 1}.xhtml\">${xmlEscape(chapter.title)}</a></li>" }.joinToString("\n")}
 </ol></nav></body></html>""")
         add("OEBPS/content.opf", """<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="en">
