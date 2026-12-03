@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
                 var aiResult by remember { mutableStateOf("") }
                 var aiBusy by remember { mutableStateOf(false) }
                 var pendingBookExport by remember { mutableStateOf<String?>(null) }
-                var pendingBookPdf by remember { mutableStateOf<Pair<String, String>?>(null) }
+                var pendingBookPdf by remember { mutableStateOf<Pair<ProjectData, Boolean>?>(null) }
                 var pendingBookEpub by remember { mutableStateOf<ProjectData?>(null) }
                 val coroutineScope = rememberCoroutineScope()
                 var showNewProject by remember { mutableStateOf(false) }
@@ -516,21 +516,7 @@ class MainActivity : ComponentActivity() {
                                         }) { Text("Export EPUB") }
                                         TextButton(onClick = {
                                             val edited = activeWritingView == "Edited"
-                                            pendingBookPdf = project.title to buildString {
-                                                appendLine(project.title)
-                                                if (project.author.isNotBlank()) appendLine("by ${project.author}")
-                                                appendLine()
-                                                if (project.dedication.isNotBlank()) { appendLine("DEDICATION"); appendLine(project.dedication); appendLine() }
-                                                if (project.copyright.isNotBlank()) { appendLine("COPYRIGHT"); appendLine(project.copyright); appendLine() }
-                                                if (project.acknowledgements.isNotBlank()) { appendLine("ACKNOWLEDGEMENTS"); appendLine(project.acknowledgements); appendLine() }
-                                                project.chapters.forEachIndexed { index, item ->
-                                                    appendLine("CHAPTER ${index + 1}: ${item.title}")
-                                                    appendLine()
-                                                    appendLine(if (edited) item.editedBody else item.body)
-                                                    appendLine()
-                                                    appendLine()
-                                                }
-                                            }
+                                            pendingBookPdf = project to edited
                                             val safePdfName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
                                             bookPdfExportLauncher.launch("$safePdfName-${if (edited) "edited" else "manuscript"}.pdf")
                                         }) { Text("Export PDF") }
@@ -893,11 +879,11 @@ private fun BibleField(label: String, hint: String, value: String, onValueChange
 }
 
 
-private fun writeBookPdf(output: java.io.OutputStream, bookTitle: String, manuscript: String) {
+private fun writeBookPdf(output: java.io.OutputStream, book: ProjectData, edited: Boolean) {
     val document = PdfDocument()
     val pageWidth = 595
     val pageHeight = 842
-    val margin = 48f
+    val margin = 52f
     val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.rgb(35, 31, 42)
         textSize = 11f
@@ -905,47 +891,110 @@ private fun writeBookPdf(output: java.io.OutputStream, bookTitle: String, manusc
     }
     val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.rgb(55, 43, 78)
-        textSize = 20f
+        textSize = 28f
         typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+    }
+    val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(55, 43, 78)
+        textSize = 17f
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+    }
+    val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(125, 116, 137)
+        textSize = 9f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
     }
     var pageNumber = 0
     var page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageNumber).create())
-    var y = 58f
-    fun nextPage() {
-        document.finishPage(page)
-        page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageNumber).create())
-        y = 58f
-    }
-    page.canvas.drawText(bookTitle.take(70), margin, y, titlePaint)
-    y += 34f
+    var y = 72f
     val maxWidth = pageWidth - margin * 2
-    manuscript.lineSequence().forEach { paragraph ->
-        if (paragraph.isBlank()) {
-            y += 10f
-        } else {
+    fun finishCurrentPage() {
+        page.canvas.drawLine(margin, pageHeight - 38f, pageWidth - margin, pageHeight - 38f, footerPaint)
+        page.canvas.drawText(pageNumber.toString(), pageWidth - margin - 12f, pageHeight - 22f, footerPaint)
+        document.finishPage(page)
+    }
+    fun nextPage() {
+        finishCurrentPage()
+        page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageNumber).create())
+        y = 72f
+    }
+    fun drawWrapped(text: String, paint: Paint = bodyPaint, indent: Float = 0f, spacing: Float = 16f) {
+        text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.let { words ->
             var line = ""
-            paragraph.trim().split(Regex("\\s+")).forEach { word ->
+            words.forEach { word ->
                 val candidate = if (line.isEmpty()) word else "$line $word"
-                if (bodyPaint.measureText(candidate) > maxWidth && line.isNotEmpty()) {
-                    if (y > pageHeight - 54f) nextPage()
-                    page.canvas.drawText(line, margin, y, bodyPaint)
-                    y += 16f
+                if (paint.measureText(candidate) > maxWidth - indent && line.isNotEmpty()) {
+                    if (y > pageHeight - 58f) nextPage()
+                    page.canvas.drawText(line, margin + indent, y, paint)
+                    y += spacing
                     line = word
                 } else line = candidate
             }
             if (line.isNotEmpty()) {
-                if (y > pageHeight - 54f) nextPage()
-                page.canvas.drawText(line, margin, y, bodyPaint)
-                y += 16f
+                if (y > pageHeight - 58f) nextPage()
+                page.canvas.drawText(line, margin + indent, y, paint)
+                y += spacing
             }
         }
-        if (y > pageHeight - 54f) nextPage()
     }
-    document.finishPage(page)
+    fun sectionHeading(text: String) {
+        if (y > pageHeight - 100f) nextPage()
+        drawWrapped(text, headingPaint, spacing = 24f)
+        y += 8f
+    }
+
+    // Cover page
+    val titleLines = book.title.chunked(34)
+    y = 330f
+    titleLines.forEach { drawWrapped(it, titlePaint, spacing = 34f) }
+    if (book.author.isNotBlank()) {
+        y += 18f
+        drawWrapped("by ${book.author}", bodyPaint, spacing = 20f)
+    }
+    y += 30f
+    drawWrapped(if (edited) "Edited manuscript" else "Manuscript", footerPaint, spacing = 14f)
+    nextPage()
+
+    // Front matter
+    var hasFrontMatter = false
+    listOf("Dedication" to book.dedication, "Copyright" to book.copyright, "Acknowledgements" to book.acknowledgements).forEach { (label, value) ->
+        if (value.isNotBlank()) {
+            if (!hasFrontMatter) sectionHeading("Front Matter")
+            hasFrontMatter = true
+            sectionHeading(label)
+            value.lines().forEach { line ->
+                if (line.isBlank()) y += 9f else drawWrapped(line)
+            }
+            y += 18f
+        }
+    }
+    if (hasFrontMatter) nextPage()
+
+    // Contents
+    sectionHeading("Contents")
+    book.chapters.forEachIndexed { index, chapter ->
+        drawWrapped("Chapter ${index + 1}: ${chapter.title}", bodyPaint, indent = 8f, spacing = 19f)
+    }
+    nextPage()
+
+    // Each chapter begins on a fresh page; long chapters continue naturally.
+    book.chapters.forEachIndexed { index, chapter ->
+        if (index > 0 || y > 72f) nextPage()
+        sectionHeading("Chapter ${index + 1}")
+        drawWrapped(chapter.title, headingPaint, spacing = 25f)
+        y += 10f
+        val manuscript = if (edited) chapter.editedBody else chapter.body
+        manuscript.lineSequence().forEach { paragraph ->
+            if (paragraph.isBlank()) y += 9f else {
+                drawWrapped(paragraph, indent = 10f)
+                y += 4f
+            }
+        }
+    }
+    finishCurrentPage()
     document.writeTo(output)
     document.close()
 }
-
 
 private fun xmlEscape(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;")
     .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
