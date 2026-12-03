@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -208,6 +210,7 @@ class MainActivity : ComponentActivity() {
                 var pendingBookPdf by remember { mutableStateOf<Pair<ProjectData, Boolean>?>(null) }
                 var pendingBookEpub by remember { mutableStateOf<Pair<ProjectData, Boolean>?>(null) }
                 val coroutineScope = rememberCoroutineScope()
+                val clipboardManager = LocalClipboardManager.current
                 var showNewProject by remember { mutableStateOf(false) }
                 var showNewChapter by remember { mutableStateOf(false) }
                 var draftName by remember { mutableStateOf("") }
@@ -893,10 +896,16 @@ class MainActivity : ComponentActivity() {
                                         Text("SUGGESTED TEXT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         Text("${wordCount(aiResult)} words", color = Muted, fontSize = 10.sp)
                                     }
-                                    TextButton(onClick = {
-                                        aiResult = ""
-                                        showAiReplaceConfirm = false
-                                    }) { Text("Clear suggestion") }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(onClick = {
+                                            clipboardManager.setText(AnnotatedString(aiResult))
+                                            ioMessage = "AI suggestion copied to clipboard."
+                                        }) { Text("Copy") }
+                                        TextButton(onClick = {
+                                            aiResult = ""
+                                            showAiReplaceConfirm = false
+                                        }) { Text("Clear suggestion") }
+                                    }
                                 }
                                 Text(aiResult, color = Paper, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()))
                                 if (!aiResult.startsWith("AI Core error") && chapter != null) {
