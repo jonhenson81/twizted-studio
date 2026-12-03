@@ -218,6 +218,7 @@ class MainActivity : ComponentActivity() {
                 var selectedBibleCategory by remember { mutableStateOf("Characters") }
                 var bibleSearchQuery by remember { mutableStateOf("") }
                 var bibleSortAlphabetically by remember { mutableStateOf(false) }
+                var bibleEntryError by remember { mutableStateOf("") }
                 var pendingDeleteBibleEntryId by remember { mutableStateOf<String?>(null) }
                 var showBibleEntryDialog by remember { mutableStateOf(false) }
                 var editingBibleEntryId by remember { mutableStateOf<String?>(null) }
@@ -1393,25 +1394,37 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 if (showBibleEntryDialog) {
-                    AlertDialog(onDismissRequest = { showBibleEntryDialog = false },
+                    AlertDialog(onDismissRequest = { showBibleEntryDialog = false; bibleEntryError = "" },
                         title = { Text(if (editingBibleEntryId == null) "New ${selectedBibleCategory.lowercase()} entry" else "Edit entry") },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(value = draftBibleTitle, onValueChange = { draftBibleTitle = it },
+                                OutlinedTextField(value = draftBibleTitle, onValueChange = { draftBibleTitle = it; bibleEntryError = "" },
                                     label = { Text("Name / title") }, singleLine = true)
+                                if (bibleEntryError.isNotBlank()) {
+                                    Text(bibleEntryError, color = Color(0xFFFF9AAB), fontSize = 11.sp)
+                                }
                                 OutlinedTextField(value = draftBibleDetails, onValueChange = { draftBibleDetails = it },
                                     label = { Text("Details, traits, history, notes…") }, minLines = 4)
                             }
                         },
                         confirmButton = { TextButton(onClick = {
-                            val entry = BibleEntry(editingBibleEntryId ?: "bible-${System.currentTimeMillis()}",
-                                draftBibleTitle.trim().ifBlank { "Untitled entry" }, draftBibleDetails.trim())
-                            updateBibleEntries(selectedBibleCategory) { list ->
-                                if (editingBibleEntryId == null) list + entry else list.map { if (it.id == editingBibleEntryId) entry else it }
+                            val cleanTitle = draftBibleTitle.trim().ifBlank { "Untitled entry" }
+                            val duplicate = bibleEntries(selectedBibleCategory).any {
+                                it.id != editingBibleEntryId && it.title.trim().equals(cleanTitle, ignoreCase = true)
                             }
-                            showBibleEntryDialog = false
+                            if (duplicate) {
+                                bibleEntryError = "An entry with this name already exists in ${selectedBibleCategory.lowercase()}."
+                            } else {
+                                val entry = BibleEntry(editingBibleEntryId ?: "bible-${System.currentTimeMillis()}",
+                                    cleanTitle, draftBibleDetails.trim())
+                                updateBibleEntries(selectedBibleCategory) { list ->
+                                    if (editingBibleEntryId == null) list + entry else list.map { if (it.id == editingBibleEntryId) entry else it }
+                                }
+                                bibleEntryError = ""
+                                showBibleEntryDialog = false
+                            }
                         }) { Text("Save entry") } },
-                        dismissButton = { TextButton(onClick = { showBibleEntryDialog = false }) { Text("Cancel") } })
+                        dismissButton = { TextButton(onClick = { showBibleEntryDialog = false; bibleEntryError = "" }) { Text("Cancel") } })
                 }
             }
         }
