@@ -1,6 +1,8 @@
 package com.twizted.studio
 
 import android.os.Bundle
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -14,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -24,10 +27,56 @@ private val Purple = Color(0xFFB69CFF)
 private val Muted = Color(0xFFAAA8BC)
 private val Paper = Color(0xFFF0EDF8)
 
-class MainActivity : ComponentActivity() {
-    companion object {
-        init { System.loadLibrary("twizted_llama") }
+private data class ChapterData(val id: String, val title: String, val body: String = "")
+private data class ProjectData(
+    val id: String,
+    val title: String,
+    val chapters: List<ChapterData>,
+    val characters: String = "",
+    val locations: String = "",
+    val lore: String = ""
+)
+
+private fun decodeProjects(raw: String?, prefs: android.content.SharedPreferences): List<ProjectData> {
+    if (raw.isNullOrBlank()) {
+        val oldTitle = prefs.getString("project", "My first book") ?: "My first book"
+        val oldChapter = prefs.getString("chapter", "Chapter One") ?: "Chapter One"
+        return listOf(ProjectData(
+            "project-1", oldTitle,
+            listOf(ChapterData("chapter-1", oldChapter, prefs.getString("manuscript", "") ?: "")),
+            prefs.getString("characters", "") ?: "",
+            prefs.getString("locations", "") ?: "",
+            prefs.getString("lore", "") ?: ""
+        ))
     }
+    return runCatching {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { i ->
+            val p = array.getJSONObject(i)
+            val chaptersJson = p.optJSONArray("chapters") ?: JSONArray()
+            val chapters = (0 until chaptersJson.length()).map { j ->
+                val c = chaptersJson.getJSONObject(j)
+                ChapterData(c.optString("id"), c.optString("title", "Untitled chapter"), c.optString("body"))
+            }
+            ProjectData(p.optString("id"), p.optString("title", "Untitled project"), chapters,
+                p.optString("characters"), p.optString("locations"), p.optString("lore"))
+        }.ifEmpty { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
+    }.getOrElse { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
+}
+
+private fun encodeProjects(projects: List<ProjectData>): String {
+    val array = JSONArray()
+    projects.forEach { p ->
+        val chapters = JSONArray()
+        p.chapters.forEach { c -> chapters.put(JSONObject().put("id", c.id).put("title", c.title).put("body", c.body)) }
+        array.put(JSONObject().put("id", p.id).put("title", p.title).put("chapters", chapters)
+            .put("characters", p.characters).put("locations", p.locations).put("lore", p.lore))
+    }
+    return array.toString()
+}
+
+class MainActivity : ComponentActivity() {
+    companion object { init { System.loadLibrary("twizted_llama") } }
     external fun nativeEngineVersion(): String
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,45 +84,36 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("twizted_writer_local", MODE_PRIVATE)
         val engineVer = runCatching { nativeEngineVersion() }.getOrDefault("Native engine unavailable")
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    background = Ink,
-                    surface = Panel,
-                    primary = Purple,
-                    onBackground = Paper,
-                    onSurface = Paper
-                )
-            ) {
-                var project by remember { mutableStateOf(prefs.getString("project", "My first book") ?: "My first book") }
-                var chapter by remember { mutableStateOf(prefs.getString("chapter", "Chapter One") ?: "Chapter One") }
-                var manuscript by remember { mutableStateOf(prefs.getString("manuscript", "") ?: "") }
-                var characters by remember { mutableStateOf(prefs.getString("characters", "") ?: "") }
-                var locations by remember { mutableStateOf(prefs.getString("locations", "") ?: "") }
-                var lore by remember { mutableStateOf(prefs.getString("lore", "") ?: "") }
-                var activeTab by remember { mutableStateOf("Manuscript") }
+            MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel, primary = Purple, onBackground = Paper, onSurface = Paper)) {
+                var projects by remember { mutableStateOf(decodeProjects(prefs.getString("projects_json", null), prefs)) }
+                var selectedProjectId by remember { mutableStateOf(projects.first().id) }
+                var selectedChapterId by remember { mutableStateOf(projects.first().chapters.firstOrNull()?.id.orEmpty()) }
+                var activeTab by remember { mutableStateOf("Library") }
                 var saved by remember { mutableStateOf(true) }
+                var showNewProject by remember { mutableStateOf(false) }
+                var showNewChapter by remember { mutableStateOf(false) }
+                var draftName by remember { mutableStateOf("") }
+                val project = projects.firstOrNull { it.id == selectedProjectId } ?: projects.first()
+                val chapter = project.chapters.firstOrNull { it.id == selectedChapterId } ?: project.chapters.firstOrNull()
 
-                LaunchedEffect(project, chapter, manuscript, characters, locations, lore) {
+                fun updateProject(transform: (ProjectData) -> ProjectData) {
+                    projects = projects.map { if (it.id == project.id) transform(it) else it }
+                }
+                fun updateChapter(transform: (ChapterData) -> ChapterData) {
+                    updateProject { p -> p.copy(chapters = p.chapters.map { if (it.id == chapter?.id) transform(it) else it }) }
+                }
+
+                LaunchedEffect(projects) {
                     saved = false
-                    delay(450)
-                    prefs.edit()
-                        .putString("project", project)
-                        .putString("chapter", chapter)
-                        .putString("manuscript", manuscript)
-                        .putString("characters", characters)
-                        .putString("locations", locations)
-                        .putString("lore", lore)
-                        .apply()
+                    delay(350)
+                    prefs.edit().putString("projects_json", encodeProjects(projects)).apply()
                     saved = true
                 }
 
-                Column(
-                    modifier = Modifier.fillMaxSize().background(Ink).statusBarsPadding()
-                        .navigationBarsPadding().padding(horizontal = 18.dp)
-                ) {
+                Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f)) {
                             Text("TWIZTED STUDIO", color = Paper, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
                             Text("YOUR OFFLINE WRITING SPACE", color = Muted, fontSize = 9.sp, letterSpacing = 1.7.sp)
                         }
@@ -81,91 +121,153 @@ class MainActivity : ComponentActivity() {
                             Text(if (saved) " SAVED " else " SAVING ", color = Purple, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
                         }
                     }
-                    Spacer(Modifier.height(18.dp))
-                    OutlinedTextField(
-                        value = project, onValueChange = { project = it },
-                        label = { Text("BOOK / PROJECT") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = writerFieldColors()
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("Manuscript", "Story Bible").forEach { tab ->
-                            val selected = activeTab == tab
-                            Surface(
-                                onClick = { activeTab = tab },
-                                color = if (selected) Color(0xFF342B4D) else Panel,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(tab, color = if (selected) Purple else Muted, fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp, modifier = Modifier.padding(vertical = 13.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("Library", "Write", "Story Bible").forEach { tab ->
+                            val chosen = activeTab == tab
+                            Surface(onClick = { activeTab = tab }, color = if (chosen) Color(0xFF342B4D) else Panel,
+                                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                                Text(tab, color = if (chosen) Purple else Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 12.dp))
                             }
                         }
                     }
                     Spacer(Modifier.height(14.dp))
-                    if (activeTab == "Manuscript") {
-                        OutlinedTextField(
-                            value = chapter, onValueChange = { chapter = it },
-                            label = { Text("CHAPTER TITLE") }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth(), colors = writerFieldColors()
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Text("MANUSCRIPT", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                            Spacer(Modifier.weight(1f))
-                            Text("${manuscript.trim().split(Regex("\\s+")).count { it.isNotBlank() }} words", color = Muted, fontSize = 11.sp)
+                    when (activeTab) {
+                        "Library" -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("YOUR PROJECTS", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                    Text("${projects.size} book projects stored on this device", color = Muted, fontSize = 11.sp)
+                                }
+                                Button(onClick = { draftName = ""; showNewProject = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) { Text("+ New book") }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                projects.forEach { item ->
+                                    Surface(color = if (item.id == selectedProjectId) Color(0xFF29233B) else Panel,
+                                        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text(item.title, color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("${item.chapters.size} chapters  •  ${item.chapters.sumOf { wordCount(it.body) }} words", color = Muted, fontSize = 11.sp)
+                                            Spacer(Modifier.height(8.dp))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedButton(onClick = {
+                                                    selectedProjectId = item.id
+                                                    selectedChapterId = item.chapters.firstOrNull()?.id.orEmpty()
+                                                    activeTab = "Write"
+                                                }) { Text("Open book") }
+                                                if (projects.size > 1) TextButton(onClick = { projects = projects.filterNot { it.id == item.id } }) { Text("Delete", color = Color(0xFFE39AAB)) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = manuscript, onValueChange = { manuscript = it },
-                            placeholder = { Text("Your story begins here…", color = Muted) },
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            colors = writerFieldColors(),
-                            textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 16.sp, lineHeight = 26.sp)
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text("WORLD & STORY REFERENCE", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                            Text("Keep your story's important details close while you write. Everything is stored on this device.", color = Muted, fontSize = 12.sp)
-                            BibleField("CHARACTERS", "Names, appearance, motives, relationships…", characters, { characters = it })
-                            BibleField("LOCATIONS", "Places, atmosphere, geography…", locations, { locations = it })
-                            BibleField("LORE & STORY RULES", "History, worldbuilding, timelines, rules…", lore, { lore = it })
+                        "Write" -> {
+                            OutlinedTextField(value = project.title, onValueChange = { v -> updateProject { it.copy(title = v) } },
+                                label = { Text("BOOK TITLE") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("CHAPTERS", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { draftName = ""; showNewChapter = true }) { Text("+ Add chapter") }
+                            }
+                            Row(Modifier.fillMaxWidth().heightIn(max = 105.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                project.chapters.forEachIndexed { index, item ->
+                                    FilterChip(selected = item.id == selectedChapterId, onClick = { selectedChapterId = item.id },
+                                        label = { Text("${index + 1}. ${item.title}", maxLines = 1) })
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            if (chapter == null) {
+                                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text("Add a chapter to begin writing.", color = Muted)
+                                }
+                            } else {
+                                OutlinedTextField(value = chapter.title, onValueChange = { v -> updateChapter { it.copy(title = v) },
+                                    label = { Text("CHAPTER TITLE") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                                Spacer(Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("MANUSCRIPT", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    Text("${wordCount(chapter.body)} words", color = Muted, fontSize = 11.sp)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                OutlinedTextField(value = chapter.body, onValueChange = { v -> updateChapter { it.copy(body = v) },
+                                    placeholder = { Text("Your story begins here…", color = Muted) },
+                                    modifier = Modifier.fillMaxWidth().weight(1f), colors = fieldColors(),
+                                    textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 16.sp, lineHeight = 26.sp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    if (project.chapters.size > 1) TextButton(onClick = {
+                                        val remaining = project.chapters.filterNot { it.id == chapter.id }
+                                        updateProject { it.copy(chapters = remaining) }
+                                        selectedChapterId = remaining.first().id
+                                    }) { Text("Delete chapter", color = Color(0xFFE39AAB)) }
+                                }
+                            }
+                        }
+                        else -> {
+                            Text(project.title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("WORLD & STORY REFERENCE", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("Notes are saved separately for each book.", color = Muted, fontSize = 11.sp)
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                BibleField("CHARACTERS", "Names, appearance, motives, relationships…", project.characters) { v -> updateProject { it.copy(characters = v) } }
+                                BibleField("LOCATIONS", "Places, atmosphere, geography…", project.locations) { v -> updateProject { it.copy(locations = v) } }
+                                BibleField("LORE & STORY RULES", "History, worldbuilding, timelines, rules…", project.lore) { v -> updateProject { it.copy(lore = v) } }
+                            }
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Text("LOCAL STORAGE  •  ${engineVer}", color = Muted, fontSize = 9.sp, maxLines = 1)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("ON-DEVICE STORAGE  •  $engineVer", color = Muted, fontSize = 9.sp, maxLines = 1)
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                if (showNewProject) {
+                    AlertDialog(onDismissRequest = { showNewProject = false }, title = { Text("New book project") },
+                        text = { OutlinedTextField(value = draftName, onValueChange = { draftName = it }, label = { Text("Book title") }, singleLine = true) },
+                        confirmButton = { TextButton(onClick = {
+                            val name = draftName.trim().ifBlank { "Untitled book" }
+                            val id = "project-${System.currentTimeMillis()}"
+                            projects = projects + ProjectData(id, name, listOf(ChapterData("chapter-${System.currentTimeMillis()}", "Chapter One")))
+                            selectedProjectId = id
+                            selectedChapterId = projects.last().chapters.first().id
+                            showNewProject = false
+                            activeTab = "Write"
+                        }) { Text("Create") } },
+                        dismissButton = { TextButton(onClick = { showNewProject = false }) { Text("Cancel") } })
+                }
+                if (showNewChapter) {
+                    AlertDialog(onDismissRequest = { showNewChapter = false }, title = { Text("New chapter") },
+                        text = { OutlinedTextField(value = draftName, onValueChange = { draftName = it }, label = { Text("Chapter title") }, singleLine = true) },
+                        confirmButton = { TextButton(onClick = {
+                            val item = ChapterData("chapter-${System.currentTimeMillis()}", draftName.trim().ifBlank { "Untitled chapter" })
+                            updateProject { it.copy(chapters = it.chapters + item) }
+                            selectedChapterId = item.id
+                            showNewChapter = false
+                        }) { Text("Add") } },
+                        dismissButton = { TextButton(onClick = { showNewChapter = false }) { Text("Cancel") } })
                 }
             }
         }
     }
 }
 
+private fun wordCount(text: String): Int = text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+
 @Composable
-private fun writerFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Purple,
-    unfocusedBorderColor = Color(0xFF454154),
-    focusedLabelColor = Purple,
-    unfocusedLabelColor = Muted,
-    focusedTextColor = Paper,
-    unfocusedTextColor = Paper,
-    cursorColor = Purple
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Purple, unfocusedBorderColor = Color(0xFF454154),
+    focusedLabelColor = Purple, unfocusedLabelColor = Muted,
+    focusedTextColor = Paper, unfocusedTextColor = Paper, cursorColor = Purple
 )
 
 @Composable
 private fun BibleField(label: String, hint: String, value: String, onValueChange: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        OutlinedTextField(
-            value = value, onValueChange = onValueChange,
-            placeholder = { Text(hint, color = Muted) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 116.dp),
-            colors = writerFieldColors(),
-            textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 14.sp, lineHeight = 21.sp)
-        )
+        OutlinedTextField(value = value, onValueChange = onValueChange, placeholder = { Text(hint, color = Muted) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 116.dp), colors = fieldColors(),
+            textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 14.sp, lineHeight = 21.sp))
     }
 }
