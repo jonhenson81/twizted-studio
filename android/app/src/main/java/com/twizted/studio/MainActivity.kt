@@ -1000,6 +1000,7 @@ private fun writeBookEpub(output: java.io.OutputStream, book: ProjectData, edite
         add("OEBPS/nav.xhtml", """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
 <head><title>Contents</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>
+<li><a href="front-matter.xhtml">Title &amp; front matter</a></li>
 ${book.chapters.mapIndexed { index, chapter -> "<li><a href=\"chapter-${index + 1}.xhtml\">${xmlEscape(chapter.title)}</a></li>" }.joinToString("\n")}
 </ol></nav></body></html>""")
         add("OEBPS/content.opf", """<?xml version="1.0" encoding="UTF-8"?>
