@@ -474,6 +474,27 @@ class MainActivity : ComponentActivity() {
                                         label = { Text("${index + 1}. ${item.title}", maxLines = 1) })
                                 }
                             }
+                            val manuscriptWords = project.chapters.sumOf { wordCount(it.body) }
+                            val editedWords = project.chapters.sumOf { wordCount(it.editedBody) }
+                            val chaptersWithText = project.chapters.count { it.body.isNotBlank() || it.editedBody.isNotBlank() }
+                            Row(
+                                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("MANUSCRIPT", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                                    Text("${manuscriptWords} words", color = Paper, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Column {
+                                    Text("EDITED", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                                    Text("${editedWords} words", color = Paper, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("CHAPTERS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                                    Text("${chaptersWithText}/${project.chapters.size} active", color = Paper, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                             Spacer(Modifier.height(8.dp))
                             if (chapter == null) {
                                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
