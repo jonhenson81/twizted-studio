@@ -48,12 +48,16 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
     if (raw.isNullOrBlank()) {
         val oldTitle = prefs.getString("project", "My first book") ?: "My first book"
         val oldChapter = prefs.getString("chapter", "Chapter One") ?: "Chapter One"
+        val oldCharacters = prefs.getString("characters", "") ?: ""
+        val oldLocations = prefs.getString("locations", "") ?: ""
+        val oldLore = prefs.getString("lore", "") ?: ""
         return listOf(ProjectData(
             "project-1", oldTitle,
             listOf(ChapterData("chapter-1", oldChapter, prefs.getString("manuscript", "") ?: "")),
-            prefs.getString("characters", "") ?: "",
-            prefs.getString("locations", "") ?: "",
-            prefs.getString("lore", "") ?: ""
+            oldCharacters, oldLocations, oldLore,
+            if (oldCharacters.isNotBlank()) listOf(BibleEntry("legacy-characters", "Imported notes", oldCharacters)) else emptyList(),
+            if (oldLocations.isNotBlank()) listOf(BibleEntry("legacy-locations", "Imported notes", oldLocations)) else emptyList(),
+            if (oldLore.isNotBlank()) listOf(BibleEntry("legacy-lore", "Imported notes", oldLore)) else emptyList()
         ))
     }
     return runCatching {
