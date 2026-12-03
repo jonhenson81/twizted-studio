@@ -279,7 +279,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("Library", "Write", "Story Bible").forEach { tab ->
+                        listOf("Library", "Write", "Story Bible", "AI Core").forEach { tab ->
                             val chosen = activeTab == tab
                             Surface(onClick = { activeTab = tab }, color = if (chosen) Color(0xFF342B4D) else Panel,
                                 shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
