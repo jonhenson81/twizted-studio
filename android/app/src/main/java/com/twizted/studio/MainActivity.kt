@@ -132,6 +132,7 @@ class MainActivity : ComponentActivity() {
                 var activeTab by remember { mutableStateOf("Library") }
                 var activeWritingView by remember { mutableStateOf("Manuscript") }
                 var saved by remember { mutableStateOf(true) }
+                var ioMessage by remember { mutableStateOf("") }
                 var showNewProject by remember { mutableStateOf(false) }
                 var showNewChapter by remember { mutableStateOf(false) }
                 var draftName by remember { mutableStateOf("") }
@@ -172,33 +173,47 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-                    if (uri != null) runCatching {
-                        contentResolver.openOutputStream(uri)?.use { it.write(encodeProjects(projects).toByteArray(Charsets.UTF_8)) }
+                    if (uri != null) {
+                        runCatching {
+                            contentResolver.openOutputStream(uri)?.use { it.write(encodeProjects(projects).toByteArray(Charsets.UTF_8)) }
+                                ?: error("Could not open the backup destination")
+                        }.onSuccess { ioMessage = "Backup exported successfully." }
+                            .onFailure { ioMessage = "Backup export failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
                 }
                 val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) runCatching {
-                        val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                            ?: error("Could not read the selected backup")
-                        JSONArray(raw)
-                        val restored = decodeProjects(raw, prefs)
-                        require(restored.isNotEmpty()) { "Backup contains no books" }
-                        projects = restored
-                        selectedProjectId = restored.first().id
-                        selectedChapterId = restored.first().chapters.firstOrNull()?.id.orEmpty()
-                        activeTab = "Library"
+                    if (uri != null) {
+                        runCatching {
+                            val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                                ?: error("Could not read the selected backup")
+                            JSONArray(raw)
+                            val restored = decodeProjects(raw, prefs)
+                            require(restored.isNotEmpty()) { "Backup contains no books" }
+                            projects = restored
+                            selectedProjectId = restored.first().id
+                            selectedChapterId = restored.first().chapters.firstOrNull()?.id.orEmpty()
+                            activeTab = "Library"
+                        }.onSuccess { ioMessage = "Backup imported successfully." }
+                            .onFailure { ioMessage = "Backup import failed: ${it.localizedMessage ?: "invalid backup"}" }
                     }
                 }
                 val manuscriptExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-                    if (uri != null && chapter != null) runCatching {
-                        contentResolver.openOutputStream(uri)?.use { output -> output.write((if (activeWritingView == "Edited") chapter.editedBody else chapter.body).toByteArray(Charsets.UTF_8)) }
+                    if (uri != null && chapter != null) {
+                        runCatching {
+                            contentResolver.openOutputStream(uri)?.use { output -> output.write((if (activeWritingView == "Edited") chapter.editedBody else chapter.body).toByteArray(Charsets.UTF_8)) }
+                                ?: error("Could not open the export destination")
+                        }.onSuccess { ioMessage = "${activeWritingView} exported successfully." }
+                            .onFailure { ioMessage = "Text export failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
                 }
                 val manuscriptImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) runCatching {
-                        val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                            ?: error("Could not read the selected manuscript")
-                        updateChapter { it.copy(body = text) }
+                    if (uri != null) {
+                        runCatching {
+                            val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                                ?: error("Could not read the selected manuscript")
+                            updateChapter { it.copy(body = text) }
+                        }.onSuccess { ioMessage = "Manuscript imported into the original draft." }
+                            .onFailure { ioMessage = "Manuscript import failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
                 }
 
@@ -221,6 +236,12 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Spacer(Modifier.height(16.dp))
+                    if (ioMessage.isNotBlank()) {
+                        TextButton(onClick = { ioMessage = "" }, modifier = Modifier.fillMaxWidth()) {
+                            Text(ioMessage, color = if (ioMessage.contains("failed", ignoreCase = true)) Color(0xFFE39AAB) else Purple,
+                                fontSize = 11.sp, maxLines = 2)
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf("Library", "Write", "Story Bible").forEach { tab ->
                             val chosen = activeTab == tab
