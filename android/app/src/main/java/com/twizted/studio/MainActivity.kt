@@ -32,6 +32,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -152,6 +155,7 @@ class MainActivity : ComponentActivity() {
                 var aiBusy by remember { mutableStateOf(false) }
                 var pendingBookExport by remember { mutableStateOf<String?>(null) }
                 var pendingBookPdf by remember { mutableStateOf<String?>(null) }
+                var pendingBookEpub by remember { mutableStateOf<ProjectData?>(null) }
                 val coroutineScope = rememberCoroutineScope()
                 var showNewProject by remember { mutableStateOf(false) }
                 var showNewChapter by remember { mutableStateOf(false) }
@@ -238,6 +242,17 @@ class MainActivity : ComponentActivity() {
                             .onFailure { ioMessage = "Book export failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
                     pendingBookExport = null
+                }
+                val bookEpubExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/epub+zip")) { uri ->
+                    if (uri != null) {
+                        runCatching {
+                            val book = pendingBookEpub ?: error("No book was prepared")
+                            contentResolver.openOutputStream(uri)?.use { output -> writeBookEpub(output, book, activeWritingView == "Edited") }
+                                ?: error("Could not open the EPUB destination")
+                        }.onSuccess { ioMessage = "EPUB book exported successfully." }
+                            .onFailure { ioMessage = "EPUB export failed: ${it.localizedMessage ?: "unknown error"}" }
+                    }
+                    pendingBookEpub = null
                 }
                 val bookPdfExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
                     if (uri != null) {
@@ -449,6 +464,11 @@ class MainActivity : ComponentActivity() {
                                             val safeName = chapter.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "chapter" }
                                             manuscriptExportLauncher.launch("$safeName-${activeWritingView.lowercase()}.txt")
                                         }) { Text("Export chapter") }
+                                        TextButton(onClick = {
+                                            pendingBookEpub = project
+                                            val safeEpubName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
+                                            bookEpubExportLauncher.launch("$safeEpubName-${if (activeWritingView == "Edited") "edited" else "manuscript"}.epub")
+                                        }) { Text("Export EPUB") }
                                         TextButton(onClick = {
                                             val edited = activeWritingView == "Edited"
                                             pendingBookPdf = buildString {
@@ -837,4 +857,72 @@ private fun writeBookPdf(output: java.io.OutputStream, bookTitle: String, manusc
     document.finishPage(page)
     document.writeTo(output)
     document.close()
+}
+
+
+private fun xmlEscape(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;")
+    .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
+
+private fun writeBookEpub(output: java.io.OutputStream, book: ProjectData, edited: Boolean) {
+    ZipOutputStream(output).use { zip ->
+        val mime = "application/epub+zip".toByteArray(Charsets.US_ASCII)
+        val crc = CRC32().apply { update(mime) }
+        val mimetype = ZipEntry("mimetype").apply {
+            method = ZipEntry.STORED
+            size = mime.size.toLong()
+            compressedSize = mime.size.toLong()
+            this.crc = crc.value
+        }
+        zip.putNextEntry(mimetype)
+        zip.write(mime)
+        zip.closeEntry()
+        fun add(path: String, content: String) {
+            zip.putNextEntry(ZipEntry(path))
+            zip.write(content.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        add("META-INF/container.xml", """<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+ <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>""")
+        val chapterFiles = book.chapters.mapIndexed { index, chapter ->
+            val fileName = "chapter-${index + 1}.xhtml"
+            val body = if (edited) chapter.editedBody else chapter.body
+            val paragraphs = body.split(Regex("\\r?\\n\\s*\\r?\\n"))
+                .filter { it.isNotBlank() }
+                .joinToString("\\n") { paragraph ->
+                    "<p>" + xmlEscape(paragraph.trim()).replace("\\n", "<br/>") + "</p>"
+                }
+            add("OEBPS/$fileName", """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>${xmlEscape(chapter.title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body><h1>${xmlEscape(chapter.title)}</h1>
+$paragraphs
+</body></html>""")
+            fileName
+        }
+        add("OEBPS/style.css", """body { font-family: serif; line-height: 1.55; margin: 5%; } h1 { text-align: center; margin: 2em 0; } p { text-indent: 1.2em; margin: 0.5em 0; }""")
+        val manifestItems = chapterFiles.mapIndexed { index, file ->
+            """<item id="chapter${index + 1}" href="$file" media-type="application/xhtml+xml"/>"""
+        }.joinToString("\\n")
+        val spineItems = chapterFiles.indices.joinToString("\\n") { index -> """<itemref idref="chapter${index + 1}"/>""" }
+        add("OEBPS/nav.xhtml", """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>Contents</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>
+${book.chapters.mapIndexed { index, chapter -> """<li><a href="chapter-${index + 1}.xhtml">${xmlEscape(chapter.title)}</a></li>""" }.joinToString("\\n")}
+</ol></nav></body></html>""")
+        add("OEBPS/content.opf", """<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="en">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="book-id">${xmlEscape(book.id)}</dc:identifier>
+<dc:title>${xmlEscape(book.title)}</dc:title>
+<dc:creator>${xmlEscape(book.author.ifBlank { "Unknown author" })}</dc:creator>
+<dc:language>en</dc:language>
+<dc:description>${xmlEscape(book.synopsis)}</dc:description>
+</metadata>
+<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+<item id="style" href="style.css" media-type="text/css"/>
+$manifestItems
+</manifest><spine>$spineItems</spine></package>""")
+    }
 }
