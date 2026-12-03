@@ -41,7 +41,12 @@ private data class ProjectData(
     val lore: String = "",
     val characterEntries: List<BibleEntry> = emptyList(),
     val locationEntries: List<BibleEntry> = emptyList(),
-    val loreEntries: List<BibleEntry> = emptyList()
+    val loreEntries: List<BibleEntry> = emptyList(),
+    val author: String = "",
+    val series: String = "",
+    val genre: String = "",
+    val synopsis: String = "",
+    val status: String = "Draft"
 )
 
 private fun decodeProjects(raw: String?, prefs: android.content.SharedPreferences): List<ProjectData> {
@@ -84,7 +89,8 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
                 characters, locations, lore,
                 readEntries("characterEntries", characters),
                 readEntries("locationEntries", locations),
-                readEntries("loreEntries", lore))
+                readEntries("loreEntries", lore),
+                p.optString("author"), p.optString("series"), p.optString("genre"), p.optString("synopsis"), p.optString("status", "Draft"))
         }.ifEmpty { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
     }.getOrElse { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
 }
@@ -103,7 +109,9 @@ private fun encodeProjects(projects: List<ProjectData>): String {
             .put("characters", p.characters).put("locations", p.locations).put("lore", p.lore)
             .put("characterEntries", entriesJson(p.characterEntries))
             .put("locationEntries", entriesJson(p.locationEntries))
-            .put("loreEntries", entriesJson(p.loreEntries)))
+            .put("loreEntries", entriesJson(p.loreEntries))
+            .put("author", p.author).put("series", p.series).put("genre", p.genre)
+            .put("synopsis", p.synopsis).put("status", p.status))
     }
     return array.toString()
 }
@@ -131,6 +139,13 @@ class MainActivity : ComponentActivity() {
                 var editingBibleEntryId by remember { mutableStateOf<String?>(null) }
                 var draftBibleTitle by remember { mutableStateOf("") }
                 var draftBibleDetails by remember { mutableStateOf("") }
+                var showProjectDetails by remember { mutableStateOf(false) }
+                var editingProjectId by remember { mutableStateOf<String?>(null) }
+                var draftAuthor by remember { mutableStateOf("") }
+                var draftSeries by remember { mutableStateOf("") }
+                var draftGenre by remember { mutableStateOf("") }
+                var draftSynopsis by remember { mutableStateOf("") }
+                var draftStatus by remember { mutableStateOf("Draft") }
                 val project = projects.firstOrNull { it.id == selectedProjectId } ?: projects.first()
                 val chapter = project.chapters.firstOrNull { it.id == selectedChapterId } ?: project.chapters.firstOrNull()
 
@@ -237,9 +252,21 @@ class MainActivity : ComponentActivity() {
                                         shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(14.dp)) {
                                             Text(item.title, color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                            val metaLine = listOf(item.author, item.genre, item.series).filter { it.isNotBlank() }.joinToString(" • ")
+                                            if (metaLine.isNotBlank()) Text(metaLine, color = Muted, fontSize = 11.sp)
+                                            if (item.synopsis.isNotBlank()) Text(item.synopsis, color = Muted, fontSize = 12.sp, maxLines = 2)
                                             Text("${item.chapters.size} chapters  •  ${item.chapters.sumOf { wordCount(it.body) }} words", color = Muted, fontSize = 11.sp)
                                             Spacer(Modifier.height(8.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedButton(onClick = {
+                                                    editingProjectId = item.id
+                                                    draftAuthor = item.author
+                                                    draftSeries = item.series
+                                                    draftGenre = item.genre
+                                                    draftSynopsis = item.synopsis
+                                                    draftStatus = item.status
+                                                    showProjectDetails = true
+                                                }) { Text("Details") }
                                                 OutlinedButton(onClick = {
                                                     selectedProjectId = item.id
                                                     selectedChapterId = item.chapters.firstOrNull()?.id.orEmpty()
@@ -361,6 +388,32 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(8.dp))
                 }
 
+                if (showProjectDetails) {
+                    AlertDialog(onDismissRequest = { showProjectDetails = false },
+                        title = { Text("Book details") },
+                        text = {
+                            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(value = draftAuthor, onValueChange = { draftAuthor = it }, label = { Text("Author") }, singleLine = true)
+                                OutlinedTextField(value = draftSeries, onValueChange = { draftSeries = it }, label = { Text("Series") }, singleLine = true)
+                                OutlinedTextField(value = draftGenre, onValueChange = { draftGenre = it }, label = { Text("Genre") }, singleLine = true)
+                                OutlinedTextField(value = draftSynopsis, onValueChange = { draftSynopsis = it }, label = { Text("Synopsis") }, minLines = 3)
+                                Text("STATUS", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf("Draft", "Editing", "Complete").forEach { value ->
+                                        FilterChip(selected = draftStatus == value, onClick = { draftStatus = value }, label = { Text(value) })
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = {
+                            val id = editingProjectId
+                            projects = projects.map { p -> if (p.id == id) p.copy(author = draftAuthor.trim(),
+                                series = draftSeries.trim(), genre = draftGenre.trim(), synopsis = draftSynopsis.trim(), status = draftStatus) else p }
+                            showProjectDetails = false
+                        }) { Text("Save details") } },
+                        dismissButton = { TextButton(onClick = { showProjectDetails = false }) { Text("Cancel") } })
+                }
                 if (showNewProject) {
                     AlertDialog(onDismissRequest = { showNewProject = false }, title = { Text("New book project") },
                         text = { OutlinedTextField(value = draftName, onValueChange = { draftName = it }, label = { Text("Book title") }, singleLine = true) },
