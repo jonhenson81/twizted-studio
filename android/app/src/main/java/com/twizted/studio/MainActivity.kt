@@ -198,6 +198,7 @@ class MainActivity : ComponentActivity() {
                 var pendingDeleteChapterId by remember { mutableStateOf<String?>(null) }
                 var activeTab by remember { mutableStateOf("Library") }
                 var activeWritingView by remember { mutableStateOf("Manuscript") }
+                var librarySearchQuery by remember { mutableStateOf("") }
                 var saved by remember { mutableStateOf(true) }
                 var ioMessage by remember { mutableStateOf("") }
                 var modelPath by remember { mutableStateOf(prefs.getString("model_path", "") ?: "") }
@@ -476,7 +477,41 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Button(onClick = { draftName = ""; showNewProject = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) { Text("+ New book") }
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(12.dp))
+                            Surface(
+                                color = Color(0xFF211833),
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("COLLECTION", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                                        Text("${projects.sumOf { it.chapters.size }} chapters", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("WORDS IN MANUSCRIPTS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                                        Text("${projects.sumOf { book -> book.chapters.sumOf { wordCount(it.body) } }}", color = Starlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = librarySearchQuery,
+                                onValueChange = { librarySearchQuery = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                placeholder = { Text("Search your books, authors, genres…", color = Muted) },
+                                leadingIcon = { Text("⌕", color = Purple, fontSize = 22.sp) },
+                                trailingIcon = {
+                                    if (librarySearchQuery.isNotBlank()) {
+                                        TextButton(onClick = { librarySearchQuery = "" }) { Text("Clear") }
+                                    }
+                                },
+                                colors = fieldColors()
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(onClick = { backupExportLauncher.launch("TwiztedStudio-Backup.json") }, modifier = Modifier.weight(1f)) { Text("Export backup") }
                                 OutlinedButton(onClick = { backupImportLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.weight(1f)) { Text("Import backup") }
@@ -488,8 +523,22 @@ class MainActivity : ComponentActivity() {
                                 showRecoveryDialog = true
                             }, modifier = Modifier.fillMaxWidth()) { Text("Project recovery • ${recoveryChoices.size} snapshots") }
                             Spacer(Modifier.height(8.dp))
+                            val visibleProjects = projects.filter { item ->
+                                val query = librarySearchQuery.trim()
+                                query.isBlank() || listOf(item.title, item.author, item.genre, item.series, item.synopsis)
+                                    .any { it.contains(query, ignoreCase = true) }
+                            }
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                projects.forEach { item ->
+                                if (visibleProjects.isEmpty()) {
+                                    Box(Modifier.fillMaxWidth().padding(vertical = 34.dp), contentAlignment = Alignment.Center) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Text("✧", color = AccentGlow, fontSize = 30.sp)
+                                            Text("No books found", color = Paper, fontWeight = FontWeight.SemiBold)
+                                            Text("Try another title, author, series, or genre.", color = Muted, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                                visibleProjects.forEach { item ->
                                     Surface(
                                         color = if (item.id == selectedProjectId) Color(0xFF302044) else Color(0xE6171326),
                                         shape = RoundedCornerShape(19.dp),
@@ -506,7 +555,11 @@ class MainActivity : ComponentActivity() {
                                             if (item.synopsis.isNotBlank()) Text(item.synopsis, color = Muted, fontSize = 12.sp, maxLines = 2)
                                             Text("${item.chapters.size} chapters  •  ${item.chapters.sumOf { wordCount(it.body) }} words", color = Muted, fontSize = 11.sp)
                                             Spacer(Modifier.height(8.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
                                                 OutlinedButton(onClick = {
                                                     editingProjectId = item.id
                                                     draftAuthor = item.author
@@ -518,15 +571,20 @@ class MainActivity : ComponentActivity() {
                                                     draftAcknowledgements = item.acknowledgements
                                                     draftStatus = item.status
                                                     showProjectDetails = true
-                                                }) { Text("Details") }
-                                                OutlinedButton(onClick = {
+                                                }, modifier = Modifier.weight(1f)) { Text("Details", maxLines = 1) }
+                                                Button(onClick = {
                                                     selectedProjectId = item.id
                                                     selectedChapterId = item.chapters.firstOrNull()?.id.orEmpty()
                                                     activeTab = "Write"
-                                                }) { Text("Open book") }
-                                                if (projects.size > 1) TextButton(onClick = {
-                                                    pendingDeleteProjectId = item.id
-                                                }) { Text("Delete", color = Color(0xFFE39AAB)) }
+                                                }, modifier = Modifier.weight(1f),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) {
+                                                    Text("Open book", maxLines = 1)
+                                                }
+                                                if (projects.size > 1) {
+                                                    TextButton(onClick = {
+                                                        pendingDeleteProjectId = item.id
+                                                    }) { Text("Delete", color = Color(0xFFE39AAB)) }
+                                                }
                                             }
                                         }
                                     }
