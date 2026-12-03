@@ -1120,14 +1120,30 @@ class MainActivity : ComponentActivity() {
                                 AlertDialog(
                                     onDismissRequest = { showAiReplaceConfirm = false },
                                     title = { Text("Replace edited chapter?") },
-                                    text = { Text("This replaces the entire edited version of “${chapter?.title ?: "this chapter"}” with the generated suggestion. The original manuscript remains unchanged. Save a chapter version first if you may need the current edited text.") },
+                                    text = { Text("This replaces the entire edited version of “${chapter?.title ?: "this chapter"}” with the generated suggestion. Twizted Studio will automatically save the current edited text to chapter history first (when it contains text). The original manuscript remains unchanged.") },
                                     confirmButton = {
                                         TextButton(onClick = {
-                                            updateChapter { it.copy(editedBody = aiResult) }
+                                            val previousEdited = chapter?.editedBody.orEmpty()
+                                            updateChapter { current ->
+                                                val snapshot = if (previousEdited.isNotBlank()) {
+                                                    ChapterRevision(
+                                                        "revision-${System.currentTimeMillis()}",
+                                                        System.currentTimeMillis(),
+                                                        true,
+                                                        previousEdited
+                                                    )
+                                                } else null
+                                                current.copy(
+                                                    editedBody = aiResult,
+                                                    revisions = if (snapshot != null) (current.revisions + snapshot).takeLast(30) else current.revisions
+                                                )
+                                            }
                                             showAiReplaceConfirm = false
                                             activeTab = "Write"
                                             activeWritingView = "Edited"
-                                            ioMessage = "Edited chapter replaced with the AI suggestion. Original manuscript preserved."
+                                            ioMessage = if (previousEdited.isNotBlank())
+                                                "Previous edited chapter saved to history; AI suggestion applied. Original manuscript preserved."
+                                            else "AI suggestion applied. Original manuscript preserved."
                                         }) { Text("Replace edited chapter") }
                                     },
                                     dismissButton = {
