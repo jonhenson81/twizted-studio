@@ -209,6 +209,10 @@ class MainActivity : ComponentActivity() {
                     findText = ""
                     replaceText = ""
                 }
+                LaunchedEffect(selectedProjectId, selectedChapterId) {
+                    aiResult = ""
+                    showAiReplaceConfirm = false
+                }
                 val project = projects.firstOrNull { it.id == selectedProjectId } ?: projects.first()
                 val chapter = project.chapters.firstOrNull { it.id == selectedChapterId } ?: project.chapters.firstOrNull()
 
@@ -696,6 +700,8 @@ class MainActivity : ComponentActivity() {
                                 if (modelPath.isBlank()) ioMessage = "Import a GGUF model first."
                                 else if (aiPrompt.isBlank()) ioMessage = "Enter a prompt first."
                                 else coroutineScope.launch {
+                                    val requestProjectId = project.id
+                                    val requestChapterId = chapter?.id
                                     val request = buildString {
                                         append("Book: ").append(project.title).append(". ")
                                         if (project.author.isNotBlank()) append("Author: ").append(project.author).append(". ")
@@ -725,9 +731,14 @@ class MainActivity : ComponentActivity() {
                                         append(aiPrompt.trim())
                                     }
                                     aiBusy = true
-                                    aiResult = withContext(Dispatchers.IO) {
+                                    val generated = withContext(Dispatchers.IO) {
                                         runCatching { nativeGenerate(modelPath, request, 180, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
                                             .getOrElse { "AI Core error: " + (it.localizedMessage ?: "generation failed") }
+                                    }
+                                    if (selectedProjectId == requestProjectId && selectedChapterId == requestChapterId) {
+                                        aiResult = generated
+                                    } else {
+                                        ioMessage = "AI finished for a chapter you left; its suggestion was discarded to prevent a mix-up."
                                     }
                                     aiBusy = false
                                 }
