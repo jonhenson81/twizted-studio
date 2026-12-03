@@ -834,8 +834,21 @@ class MainActivity : ComponentActivity() {
                                         lineHeight = if (wideLayout) 29.sp else 26.sp
                                     ))
                                 }
+                                val chapterIndex = project.chapters.indexOfFirst { it.id == chapter.id }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = {
+                                        if (chapterIndex > 0) selectedChapterId = project.chapters[chapterIndex - 1].id
+                                    }, enabled = chapterIndex > 0, modifier = Modifier.weight(1f)) {
+                                        Text("← Previous", maxLines = 1)
+                                    }
+                                    OutlinedButton(onClick = {
+                                        if (chapterIndex < project.chapters.lastIndex) selectedChapterId = project.chapters[chapterIndex + 1].id
+                                    }, enabled = chapterIndex in 0 until project.chapters.lastIndex, modifier = Modifier.weight(1f)) {
+                                        Text("Next →", maxLines = 1)
+                                    }
+                                }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    val chapterIndex = project.chapters.indexOfFirst { it.id == chapter.id }
                                     Text("CHAPTER ${chapterIndex + 1} OF ${project.chapters.size}", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
                                     Spacer(Modifier.weight(1f))
                                     TextButton(onClick = {
