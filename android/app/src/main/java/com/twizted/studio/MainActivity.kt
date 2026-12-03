@@ -1108,6 +1108,16 @@ class MainActivity : ComponentActivity() {
                                             }
                                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                                                 TextButton(onClick = {
+                                                    clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(buildString {
+                                                        append(entry.title)
+                                                        if (entry.details.isNotBlank()) {
+                                                            append("\n\n")
+                                                            append(entry.details)
+                                                        }
+                                                    }))
+                                                    ioMessage = "Copied ${entry.title} to clipboard."
+                                                }) { Text("Copy") }
+                                                TextButton(onClick = {
                                                     editingBibleEntryId = entry.id
                                                     draftBibleTitle = entry.title
                                                     draftBibleDetails = entry.details
