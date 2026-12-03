@@ -104,6 +104,14 @@ namespace {
 extern "C" {
     const char* twizted_engine_version() { return "TwiztedCore-1.1"; }
 
+    JNIEXPORT void JNICALL
+    Java_com_twizted_studio_MainActivity_nativeReleaseModel(JNIEnv *, jobject) {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (g_model) llama_model_free(g_model);
+        g_model = nullptr;
+        g_model_path.clear();
+    }
+
     JNIEXPORT jstring JNICALL
     Java_com_twizted_studio_MainActivity_nativeGenerate(JNIEnv * env, jobject, jstring model_path,
                                                          jstring prompt, jint max_tokens, jint threads) {
