@@ -185,7 +185,8 @@ class MainActivity : ComponentActivity() {
                 var projects by remember { mutableStateOf(decodeProjects(prefs.getString("projects_json", null), prefs)) }
                 var selectedProjectId by remember { mutableStateOf(projects.first().id) }
                 var selectedChapterId by remember { mutableStateOf(projects.first().chapters.firstOrNull()?.id.orEmpty()) }
-                var chapterMenuExpanded by remember { mutableStateOf(false) }
+                var showChapterPicker by remember { mutableStateOf(false) }
+                var chapterSearchQuery by remember { mutableStateOf("") }
                 var pendingDeleteProjectId by remember { mutableStateOf<String?>(null) }
                 var pendingDeleteChapterId by remember { mutableStateOf<String?>(null) }
                 var activeTab by remember { mutableStateOf("Library") }
@@ -492,40 +493,21 @@ class MainActivity : ComponentActivity() {
                                 Spacer(Modifier.weight(1f))
                                 TextButton(onClick = { draftName = ""; showNewChapter = true }) { Text("+ Add chapter") }
                             }
-                            Box(Modifier.fillMaxWidth()) {
-                                OutlinedButton(
-                                    onClick = { chapterMenuExpanded = true },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    val currentIndex = project.chapters.indexOfFirst { it.id == selectedChapterId }
-                                    Text(
-                                        if (chapter != null) "Chapter ${currentIndex + 1} of ${project.chapters.size}  •  ${chapter.title}"
-                                        else "Choose a chapter",
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1
-                                    )
-                                    Text("Change")
-                                }
-                                DropdownMenu(
-                                    expanded = chapterMenuExpanded,
-                                    onDismissRequest = { chapterMenuExpanded = false },
-                                    modifier = Modifier.heightIn(max = 360.dp)
-                                ) {
-                                    project.chapters.forEachIndexed { index, item ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text("${index + 1}. ${item.title}", maxLines = 1)
-                                                    Text("${wordCount(item.body)} manuscript words", color = Muted, fontSize = 10.sp)
-                                                }
-                                            },
-                                            onClick = {
-                                                selectedChapterId = item.id
-                                                chapterMenuExpanded = false
-                                            }
-                                        )
-                                    }
-                                }
+                            val currentChapterIndex = project.chapters.indexOfFirst { it.id == selectedChapterId }
+                            OutlinedButton(
+                                onClick = {
+                                    chapterSearchQuery = ""
+                                    showChapterPicker = true
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (chapter != null) "Chapter ${currentChapterIndex + 1} of ${project.chapters.size}  •  ${chapter.title}"
+                                    else "Choose a chapter",
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1
+                                )
+                                Text("Browse")
                             }
                             val manuscriptWords = project.chapters.sumOf { wordCount(it.body) }
                             val editedWords = project.chapters.sumOf { wordCount(it.editedBody) }
@@ -1029,6 +1011,58 @@ class MainActivity : ComponentActivity() {
                             showNewChapter = false
                         }) { Text("Add") } },
                         dismissButton = { TextButton(onClick = { showNewChapter = false }) { Text("Cancel") } })
+                }
+                if (showChapterPicker) {
+                    AlertDialog(
+                        onDismissRequest = { showChapterPicker = false },
+                        title = { Text("Choose a chapter") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = chapterSearchQuery,
+                                    onValueChange = { chapterSearchQuery = it },
+                                    label = { Text("Search chapter titles") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = fieldColors()
+                                )
+                                val matchingChapters = project.chapters.withIndex().filter {
+                                    it.value.title.contains(chapterSearchQuery.trim(), ignoreCase = true)
+                                }
+                                Column(
+                                    Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (matchingChapters.isEmpty()) {
+                                        Text("No chapter titles match that search.", color = Muted, fontSize = 12.sp)
+                                    }
+                                    matchingChapters.forEach { indexed ->
+                                        TextButton(
+                                            onClick = {
+                                                selectedChapterId = indexed.value.id
+                                                showChapterPicker = false
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(Modifier.fillMaxWidth()) {
+                                                Text(
+                                                    "${indexed.index + 1}. ${indexed.value.title}",
+                                                    color = if (indexed.value.id == selectedChapterId) Purple else Paper,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    "${wordCount(indexed.value.body)} manuscript words",
+                                                    color = Muted,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showChapterPicker = false }) { Text("Close") } }
+                    )
                 }
                 if (pendingDeleteProjectId != null) {
                     val deletingProject = projects.firstOrNull { it.id == pendingDeleteProjectId }
