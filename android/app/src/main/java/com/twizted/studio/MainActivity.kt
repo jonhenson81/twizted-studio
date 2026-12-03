@@ -88,7 +88,6 @@ class MainActivity : ComponentActivity() {
         val engineVer = runCatching { nativeEngineVersion() }.getOrDefault("Native engine unavailable")
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel, primary = Purple, onBackground = Paper, onSurface = Paper)) {
-                }
                 var projects by remember { mutableStateOf(decodeProjects(prefs.getString("projects_json", null), prefs)) }
                 var selectedProjectId by remember { mutableStateOf(projects.first().id) }
                 var selectedChapterId by remember { mutableStateOf(projects.first().chapters.firstOrNull()?.id.orEmpty()) }
@@ -136,6 +135,7 @@ class MainActivity : ComponentActivity() {
                             ?: error("Could not read the selected manuscript")
                         updateChapter { it.copy(body = text) }
                     }
+                }
 
                 LaunchedEffect(projects) {
                     saved = false
