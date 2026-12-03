@@ -191,7 +191,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val manuscriptExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
                     if (uri != null && chapter != null) runCatching {
-                        contentResolver.openOutputStream(uri)?.use { it.write(chapter.body.toByteArray(Charsets.UTF_8)) }
+                        contentResolver.openOutputStream(uri)?.use { output -> output.write((if (activeWritingView == "Edited") chapter.editedBody else chapter.body).toByteArray(Charsets.UTF_8)) }
                     }
                 }
                 val manuscriptImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
