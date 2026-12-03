@@ -688,7 +688,7 @@ class MainActivity : ComponentActivity() {
                             Text("QUICK WRITING ACTIONS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(
-                                    "Continue" to "Continue the current chapter naturally from the final paragraph. Preserve established voice, continuity, point of view, and pacing. Do not recap.",
+                                    "Continue" to "Continue the selected chapter from the exact end of the active draft. Write only new story prose; do not repeat or summarize existing text. Preserve the established POV, tense, voice, character knowledge, continuity, and scene momentum. Do not resolve major mysteries or introduce unsupported canon.",
                                     "Expand" to "Expand the selected passage with meaningful sensory detail, action, character thought, and atmosphere. Preserve all established facts and avoid padding.",
                                     "Rewrite" to "Rewrite the current passage for clarity, flow, stronger prose, and natural rhythm while preserving its meaning, events, and voice.",
                                     "Dialogue" to "Strengthen the dialogue. Give each speaker a distinct voice, use subtext, natural interruptions, and purposeful action beats. Avoid exposition dumps."
@@ -737,14 +737,19 @@ class MainActivity : ComponentActivity() {
                                                 append("- ").append(entry.title).append(": ").append(entry.details.take(180)).appendLine()
                                             }
                                         }
-                                        if (!chapter?.body.isNullOrBlank()) {
-                                            appendLine("Original manuscript context (latest passage):")
-                                            append(chapter?.body?.takeLast(1400))
+                                        val activeDraft = if (activeWritingView == "Edited") chapter?.editedBody.orEmpty() else chapter?.body.orEmpty()
+                                        val referenceDraft = if (activeWritingView == "Edited") chapter?.body.orEmpty() else chapter?.editedBody.orEmpty()
+                                        appendLine("Active writing view: $activeWritingView")
+                                        if (activeDraft.isNotBlank()) {
+                                            appendLine("ACTIVE DRAFT — this is the text to continue or work from. Its final words are the exact continuation point:")
+                                            append(activeDraft.takeLast(2200))
                                             appendLine()
+                                        } else {
+                                            appendLine("The active draft is empty. Do not invent prior events; begin a suitable opening for this chapter.")
                                         }
-                                        if (!chapter?.editedBody.isNullOrBlank()) {
-                                            appendLine("Edited draft context (latest passage):")
-                                            append(chapter?.editedBody?.takeLast(1000))
+                                        if (referenceDraft.isNotBlank()) {
+                                            appendLine("Alternate-version reference only — do not continue from this version or overwrite its distinct choices:")
+                                            append(referenceDraft.takeLast(700))
                                             appendLine()
                                         }
                                         appendLine("User request:")
