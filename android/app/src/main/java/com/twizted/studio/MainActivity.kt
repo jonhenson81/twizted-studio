@@ -234,6 +234,7 @@ class MainActivity : ComponentActivity() {
                 var focusWritingMode by remember { mutableStateOf(false) }
                 var showWritingReferences by remember { mutableStateOf(false) }
                 var selectedAiReferenceCategories by remember { mutableStateOf(setOf("Characters", "Locations", "Lore", "Research")) }
+                var aiTaskMode by remember { mutableStateOf("Writing") }
                 var writingReferenceCategory by remember { mutableStateOf("Characters") }
                 var editorFontSize by remember { mutableIntStateOf(prefs.getInt("editor_font_size", 16).coerceIn(14, 22)) }
                 LaunchedEffect(editorFontSize) { prefs.edit().putInt("editor_font_size", editorFontSize).apply() }
@@ -954,6 +955,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                            Text("TASK MODE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Writing", "Continuity check").forEach { mode ->
+                                    FilterChip(selected = aiTaskMode == mode, onClick = { aiTaskMode = mode; aiResult = ""; showAiReplaceConfirm = false }, enabled = !aiBusy, label = { Text(mode) })
+                                }
+                            }
+                            if (aiTaskMode == "Writing") {
                             Text("QUICK WRITING ACTIONS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(
@@ -965,7 +973,8 @@ class MainActivity : ComponentActivity() {
                                     FilterChip(selected = false, onClick = { aiPrompt = prompt }, label = { Text(label) })
                                 }
                             }
-                            OutlinedTextField(value = aiPrompt, onValueChange = { aiPrompt = it }, label = { Text("Writing prompt") }, minLines = 4, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                            }
+                            OutlinedTextField(value = aiPrompt, onValueChange = { aiPrompt = it }, label = { Text(if (aiTaskMode == "Writing") "Writing prompt" else "Optional focus for the continuity check") }, minLines = 4, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                             val promptTokenEstimate = (aiPrompt.trim().length + 3) / 4
                             Text(
                                 "${aiPrompt.length} characters • about ${promptTokenEstimate} tokens before book context",
@@ -1006,11 +1015,16 @@ class MainActivity : ComponentActivity() {
                             Text("Maximum generated tokens: $aiMaxTokens", color = Muted, fontSize = 10.sp)
                             Button(onClick = {
                                 if (modelPath.isBlank()) ioMessage = "Import a GGUF model first."
-                                else if (aiPrompt.isBlank()) ioMessage = "Enter a prompt first."
+                                else if (aiTaskMode == "Writing" && aiPrompt.isBlank()) ioMessage = "Enter a prompt first."
                                 else coroutineScope.launch {
                                     val requestProjectId = project.id
                                     val requestChapterId = chapter?.id
                                     val request = buildString {
+                                        if (aiTaskMode == "Continuity check") {
+                                            appendLine("TASK: READ-ONLY CONTINUITY ANALYSIS. Do not write story prose, continue the chapter, rewrite text, or propose replacement passages.")
+                                            appendLine("Compare the active chapter and supplied earlier excerpts against the selected Story Bible references and book details. Report only evidence-based findings.")
+                                            appendLine("Use exactly these finding labels: CONFIRMED CONFLICT, POSSIBLE CONFLICT, UNRESOLVED / NEEDS AUTHOR DECISION, and NO ISSUE FOUND. For each finding, identify relevant chapter/reference evidence and explain why it may conflict. Distinguish explicit canon from inference. Do not invent missing facts. If context is insufficient, say so. End with a concise overall assessment.")
+                                        } else appendLine("TASK: WRITING ASSISTANCE. Preserve established canon and continuity.")
                                         append("Book: ").append(project.title).append(". ")
                                         if (project.author.isNotBlank()) append("Author: ").append(project.author).append(". ")
                                         if (project.genre.isNotBlank()) append("Genre: ").append(project.genre).append(". ")
@@ -1063,8 +1077,10 @@ class MainActivity : ComponentActivity() {
                                             append(referenceDraft.takeLast(700))
                                             appendLine()
                                         }
-                                        appendLine("User request:")
-                                        append(aiPrompt.trim())
+                                        if (aiPrompt.isNotBlank()) {
+                                            appendLine(if (aiTaskMode == "Continuity check") "Author focus / question:" else "User request:")
+                                            append(aiPrompt.trim())
+                                        }
                                     }
                                     aiResult = ""
                                     showAiReplaceConfirm = false
@@ -1084,7 +1100,7 @@ class MainActivity : ComponentActivity() {
                             if (aiResult.isNotBlank()) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("SUGGESTED TEXT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (aiTaskMode == "Continuity check") "CONTINUITY REPORT" else "SUGGESTED TEXT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         Text("${wordCount(aiResult)} words", color = Muted, fontSize = 10.sp)
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1099,7 +1115,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 Text(aiResult, color = Paper, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()))
-                                if (!aiResult.startsWith("AI Core error") && chapter != null) {
+                                if (aiTaskMode == "Writing" && !aiResult.startsWith("AI Core error") && chapter != null) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = {
                                             updateChapter { current ->
