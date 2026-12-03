@@ -612,17 +612,7 @@ class MainActivity : ComponentActivity() {
                                         }) { Text("Export PDF") }
                                         TextButton(onClick = {
                                             val edited = activeWritingView == "Edited"
-                                            pendingBookExport = buildString {
-                                                appendLine(project.title)
-                                                appendLine()
-                                                project.chapters.forEachIndexed { index, item ->
-                                                    appendLine("CHAPTER ${index + 1}: ${item.title}")
-                                                    appendLine()
-                                                    appendLine(if (edited) item.editedBody else item.body)
-                                                    appendLine()
-                                                    appendLine()
-                                                }
-                                            }
+                                            pendingBookExport = buildBookText(project, edited)
                                             val safeBookName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
                                             bookExportLauncher.launch("$safeBookName-${if (edited) "edited" else "manuscript"}.txt")
                                         }) { Text("Export full book") }
@@ -1112,6 +1102,14 @@ private fun writeBookPdf(output: java.io.OutputStream, book: ProjectData, edited
         y += 18f
         drawWrapped("by ${book.author}", bodyPaint, spacing = 20f)
     }
+    if (book.series.isNotBlank()) {
+        y += 12f
+        drawWrapped(book.series, bodyPaint, spacing = 18f)
+    }
+    if (book.genre.isNotBlank()) {
+        y += 6f
+        drawWrapped(book.genre, footerPaint, spacing = 14f)
+    }
     y += 30f
     drawWrapped(if (edited) "Edited manuscript" else "Manuscript", footerPaint, spacing = 14f)
     nextPage()
@@ -1128,6 +1126,15 @@ private fun writeBookPdf(output: java.io.OutputStream, book: ProjectData, edited
             }
             y += 18f
         }
+    }
+    if (book.synopsis.isNotBlank()) {
+        if (!hasFrontMatter) sectionHeading("Front Matter")
+        hasFrontMatter = true
+        sectionHeading("Synopsis")
+        book.synopsis.lines().forEach { line ->
+            if (line.isBlank()) y += 9f else drawWrapped(line)
+        }
+        y += 18f
     }
     if (hasFrontMatter) nextPage()
 
@@ -1155,6 +1162,40 @@ private fun writeBookPdf(output: java.io.OutputStream, book: ProjectData, edited
     finishCurrentPage()
     document.writeTo(output)
     document.close()
+}
+
+private fun buildBookText(book: ProjectData, edited: Boolean): String = buildString {
+    appendLine(book.title)
+    if (book.author.isNotBlank()) appendLine("by ${book.author}")
+    if (book.series.isNotBlank()) appendLine("Series: ${book.series}")
+    if (book.genre.isNotBlank()) appendLine("Genre: ${book.genre}")
+    appendLine()
+    if (book.synopsis.isNotBlank()) {
+        appendLine("SYNOPSIS")
+        appendLine(book.synopsis.trim())
+        appendLine()
+    }
+    listOf("DEDICATION" to book.dedication, "COPYRIGHT" to book.copyright,
+        "ACKNOWLEDGEMENTS" to book.acknowledgements).forEach { (heading, value) ->
+        if (value.isNotBlank()) {
+            appendLine(heading)
+            appendLine(value.trim())
+            appendLine()
+        }
+    }
+    appendLine("CONTENTS")
+    book.chapters.forEachIndexed { index, chapter ->
+        appendLine("${index + 1}. ${chapter.title}")
+    }
+    appendLine()
+    book.chapters.forEachIndexed { index, chapter ->
+        appendLine("CHAPTER ${index + 1}: ${chapter.title}")
+        appendLine()
+        val body = if (edited) chapter.editedBody else chapter.body
+        appendLine(body.trim())
+        appendLine()
+        appendLine()
+    }
 }
 
 private fun xmlEscape(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;")
@@ -1186,7 +1227,10 @@ private fun writeBookEpub(output: java.io.OutputStream, book: ProjectData, edite
         val frontMatter = buildString {
             append("<section epub:type=\"titlepage\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><h1>${xmlEscape(book.title)}</h1>")
             if (book.author.isNotBlank()) append("<p class=\"author\">by ${xmlEscape(book.author)}</p>")
+            if (book.series.isNotBlank()) append("<p class=\"series\">${xmlEscape(book.series)}</p>")
+            if (book.genre.isNotBlank()) append("<p class=\"genre\">${xmlEscape(book.genre)}</p>")
             append("</section>")
+            if (book.synopsis.isNotBlank()) append("<section><h2>Synopsis</h2><p>${xmlEscape(book.synopsis).replace("\n", "<br/>")}</p></section>")
             if (book.dedication.isNotBlank()) append("<section><h2>Dedication</h2><p>${xmlEscape(book.dedication).replace("\n", "<br/>")}</p></section>")
             if (book.copyright.isNotBlank()) append("<section><h2>Copyright</h2><p>${xmlEscape(book.copyright).replace("\n", "<br/>")}</p></section>")
             if (book.acknowledgements.isNotBlank()) append("<section><h2>Acknowledgements</h2><p>${xmlEscape(book.acknowledgements).replace("\n", "<br/>")}</p></section>")
@@ -1223,6 +1267,8 @@ ${book.chapters.mapIndexed { index, chapter -> "<li><a href=\"chapter-${index + 
 <dc:creator>${xmlEscape(book.author.ifBlank { "Unknown author" })}</dc:creator>
 <dc:language>en</dc:language>
 <dc:description>${xmlEscape(book.synopsis)}</dc:description>
+${if (book.genre.isNotBlank()) "<dc:subject>${xmlEscape(book.genre)}</dc:subject>" else ""}
+${if (book.series.isNotBlank()) "<meta property=\"belongs-to-collection\" id=\"series\">${xmlEscape(book.series)}</meta><meta refines=\"#series\" property=\"collection-type\">series</meta>" else ""}
 </metadata>
 <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 <item id="style" href="style.css" media-type="text/css"/>
