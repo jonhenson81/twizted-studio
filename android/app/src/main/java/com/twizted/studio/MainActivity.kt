@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity() {
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
                 var aiBusy by remember { mutableStateOf(false) }
+                var aiMaxTokens by remember { mutableStateOf(180) }
                 var showAiReplaceConfirm by remember { mutableStateOf(false) }
                 var pendingBookExport by remember { mutableStateOf<String?>(null) }
                 var pendingBookPdf by remember { mutableStateOf<Pair<ProjectData, Boolean>?>(null) }
@@ -696,6 +697,18 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             OutlinedTextField(value = aiPrompt, onValueChange = { aiPrompt = it }, label = { Text("Writing prompt") }, minLines = 4, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                            Text("RESPONSE LENGTH", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Quick" to 96, "Standard" to 180, "Extended" to 256).forEach { (label, tokens) ->
+                                    FilterChip(
+                                        selected = aiMaxTokens == tokens,
+                                        onClick = { aiMaxTokens = tokens },
+                                        enabled = !aiBusy,
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                            Text("Maximum generated tokens: $aiMaxTokens", color = Muted, fontSize = 10.sp)
                             Button(onClick = {
                                 if (modelPath.isBlank()) ioMessage = "Import a GGUF model first."
                                 else if (aiPrompt.isBlank()) ioMessage = "Enter a prompt first."
@@ -732,7 +745,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     aiBusy = true
                                     val generated = withContext(Dispatchers.IO) {
-                                        runCatching { nativeGenerate(modelPath, request, 180, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
+                                        runCatching { nativeGenerate(modelPath, request, aiMaxTokens, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
                                             .getOrElse { "AI Core error: " + (it.localizedMessage ?: "generation failed") }
                                     }
                                     if (selectedProjectId == requestProjectId && selectedChapterId == requestChapterId) {
