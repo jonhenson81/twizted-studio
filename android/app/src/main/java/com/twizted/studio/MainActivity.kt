@@ -228,6 +228,7 @@ class MainActivity : ComponentActivity() {
                 var showRevisionDialog by remember { mutableStateOf(false) }
                 var showFindReplace by remember { mutableStateOf(false) }
                 var showExportMenu by remember { mutableStateOf(false) }
+                var focusWritingMode by remember { mutableStateOf(false) }
                 var findText by remember { mutableStateOf("") }
                 var replaceText by remember { mutableStateOf("") }
                 var revisionChoices by remember { mutableStateOf<List<ChapterRevision>>(emptyList()) }
@@ -594,6 +595,18 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         "Write" -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (focusWritingMode) "FOCUS WRITING" else "WRITING SPACE", color = Starlight,
+                                        fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    if (focusWritingMode) Text("${project.title}  •  ${chapter?.title ?: "No chapter selected"}",
+                                        color = Muted, fontSize = 11.sp, maxLines = 1)
+                                }
+                                TextButton(onClick = { focusWritingMode = !focusWritingMode }) {
+                                    Text(if (focusWritingMode) "Exit focus" else "Focus mode")
+                                }
+                            }
+                            if (!focusWritingMode) {
                             OutlinedTextField(value = project.title, onValueChange = { v -> updateProject { it.copy(title = v) } },
                                 label = { Text("BOOK TITLE") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                             Spacer(Modifier.height(10.dp))
@@ -640,6 +653,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
+                            }
                             if (chapter == null) {
                                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                     Text("Add a chapter to begin writing.", color = Muted)
