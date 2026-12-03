@@ -743,6 +743,8 @@ class MainActivity : ComponentActivity() {
                                         appendLine("User request:")
                                         append(aiPrompt.trim())
                                     }
+                                    aiResult = ""
+                                    showAiReplaceConfirm = false
                                     aiBusy = true
                                     val generated = withContext(Dispatchers.IO) {
                                         runCatching { nativeGenerate(modelPath, request, aiMaxTokens, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
@@ -757,7 +759,16 @@ class MainActivity : ComponentActivity() {
                                 }
                             }, enabled = !aiBusy) { Text(if (aiBusy) "Generating…" else "Generate") }
                             if (aiResult.isNotBlank()) {
-                                Text("SUGGESTED TEXT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("SUGGESTED TEXT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text("${wordCount(aiResult)} words", color = Muted, fontSize = 10.sp)
+                                    }
+                                    TextButton(onClick = {
+                                        aiResult = ""
+                                        showAiReplaceConfirm = false
+                                    }) { Text("Clear suggestion") }
+                                }
                                 Text(aiResult, color = Paper, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()))
                                 if (!aiResult.startsWith("AI Core error") && chapter != null) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
