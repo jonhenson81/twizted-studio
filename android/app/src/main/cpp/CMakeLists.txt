@@ -11,11 +11,11 @@ set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
-# Keep the first Android NDK build CPU-only. Enabling GGML_VULKAN here
-# requires SPIRV-Headers and a complete Android Vulkan toolchain in CI.
-# Vulkan can be reintroduced as an optional, separately validated backend.
+# Establish a reliable Android NDK CPU baseline first. Vulkan and OpenMP
+# require extra platform/toolchain dependencies and will be added back only
+# after separate Android builds validate those optional backends.
 set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
-set(GGML_OPENMP ON CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 # Resolve the root-level llama.cpp submodule directly; the old android/ symlink is invalid in CI.
 set(LLAMA_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../../core-cpp/llama.cpp")
 add_subdirectory("${LLAMA_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama")
