@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
                 var showExportMenu by remember { mutableStateOf(false) }
                 var focusWritingMode by remember { mutableStateOf(false) }
                 var showWritingReferences by remember { mutableStateOf(false) }
+                var selectedAiReferenceCategories by remember { mutableStateOf(setOf("Characters", "Locations", "Lore", "Research")) }
                 var writingReferenceCategory by remember { mutableStateOf("Characters") }
                 var editorFontSize by remember { mutableIntStateOf(prefs.getInt("editor_font_size", 16).coerceIn(14, 22)) }
                 LaunchedEffect(editorFontSize) { prefs.edit().putInt("editor_font_size", editorFontSize).apply() }
@@ -971,7 +972,26 @@ class MainActivity : ComponentActivity() {
                                 color = if (promptTokenEstimate > 1200) Color(0xFFE3B6C2) else Muted,
                                 fontSize = 10.sp
                             )
-                            Text("The book details, Story Bible, and chapter excerpts also use the model's context window.", color = Muted, fontSize = 10.sp)
+                            Text("CANON CONTEXT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                            Text("Choose which Story Bible categories the Writing Oracle can use. Your saved references are never changed.",
+                                color = Muted, fontSize = 10.sp)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Characters", "Locations", "Lore", "Research").forEach { category ->
+                                    FilterChip(
+                                        selected = selectedAiReferenceCategories.contains(category),
+                                        onClick = {
+                                            selectedAiReferenceCategories = if (selectedAiReferenceCategories.contains(category))
+                                                selectedAiReferenceCategories - category
+                                            else selectedAiReferenceCategories + category
+                                        },
+                                        enabled = !aiBusy,
+                                        label = { Text(category) }
+                                    )
+                                }
+                            }
+                            Text("The book details, selected Story Bible categories, and chapter excerpts use the model's context window.",
+                                color = Muted, fontSize = 10.sp)
                             Text("RESPONSE LENGTH", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("Quick" to 96, "Standard" to 180, "Extended" to 256).forEach { (label, tokens) ->
@@ -1003,7 +1023,8 @@ class MainActivity : ComponentActivity() {
                                             "Locations" to project.locationEntries,
                                             "Lore" to project.loreEntries,
                                             "Research" to project.researchEntries
-                                        ).flatMap { (category, entries) -> entries.map { category to it } }.take(8)
+                                        ).filter { (category, _) -> selectedAiReferenceCategories.contains(category) }
+                                            .flatMap { (category, entries) -> entries.map { category to it } }.take(8)
                                         if (references.isNotEmpty()) {
                                             appendLine("Story reference notes (category labels are authoritative):")
                                             references.forEach { (category, entry) ->
