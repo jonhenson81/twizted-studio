@@ -1106,7 +1106,7 @@ class MainActivity : ComponentActivity() {
                                         color = Muted, fontSize = 10.sp
                                     )
                                     TextButton(onClick = { bibleSortAlphabetically = !bibleSortAlphabetically }) {
-                                        Text(if (bibleSortAlphabetically) "A–Z" else "Recent order", color = Purple, fontSize = 11.sp)
+                                        Text(if (bibleSortAlphabetically) "A–Z" else "Saved order", color = Purple, fontSize = 11.sp)
                                     }
                                 }
                                 val query = bibleSearchQuery.trim()
