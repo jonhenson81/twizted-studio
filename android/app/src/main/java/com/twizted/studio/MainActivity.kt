@@ -1,6 +1,9 @@
 package com.twizted.studio
 
 import android.os.Bundle
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
@@ -148,6 +151,7 @@ class MainActivity : ComponentActivity() {
                 var aiResult by remember { mutableStateOf("") }
                 var aiBusy by remember { mutableStateOf(false) }
                 var pendingBookExport by remember { mutableStateOf<String?>(null) }
+                var pendingBookPdf by remember { mutableStateOf<String?>(null) }
                 val coroutineScope = rememberCoroutineScope()
                 var showNewProject by remember { mutableStateOf(false) }
                 var showNewChapter by remember { mutableStateOf(false) }
@@ -232,6 +236,17 @@ class MainActivity : ComponentActivity() {
                             .onFailure { ioMessage = "Book export failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
                     pendingBookExport = null
+                }
+                val bookPdfExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+                    if (uri != null) {
+                        runCatching {
+                            val content = pendingBookPdf ?: error("No book content was prepared")
+                            contentResolver.openOutputStream(uri)?.use { output -> writeBookPdf(output, project.title, content) }
+                                ?: error("Could not open the PDF destination")
+                        }.onSuccess { ioMessage = "Print-ready book PDF exported successfully." }
+                            .onFailure { ioMessage = "PDF export failed: ${it.localizedMessage ?: "unknown error"}" }
+                    }
+                    pendingBookPdf = null
                 }
                 val modelImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) {
@@ -411,6 +426,22 @@ class MainActivity : ComponentActivity() {
                                             val safeName = chapter.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "chapter" }
                                             manuscriptExportLauncher.launch("$safeName-${activeWritingView.lowercase()}.txt")
                                         }) { Text("Export chapter") }
+                                        TextButton(onClick = {
+                                            val edited = activeWritingView == "Edited"
+                                            pendingBookPdf = buildString {
+                                                appendLine(project.title)
+                                                appendLine()
+                                                project.chapters.forEachIndexed { index, item ->
+                                                    appendLine("CHAPTER ${index + 1}: ${item.title}")
+                                                    appendLine()
+                                                    appendLine(if (edited) item.editedBody else item.body)
+                                                    appendLine()
+                                                    appendLine()
+                                                }
+                                            }
+                                            val safePdfName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
+                                            bookPdfExportLauncher.launch("$safePdfName-${if (edited) "edited" else "manuscript"}.pdf")
+                                        }) { Text("Export PDF") }
                                         TextButton(onClick = {
                                             val edited = activeWritingView == "Edited"
                                             pendingBookExport = buildString {
@@ -695,4 +726,58 @@ private fun BibleField(label: String, hint: String, value: String, onValueChange
             modifier = Modifier.fillMaxWidth().heightIn(min = 116.dp), colors = fieldColors(),
             textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 14.sp, lineHeight = 21.sp))
     }
+}
+
+
+private fun writeBookPdf(output: java.io.OutputStream, bookTitle: String, manuscript: String) {
+    val document = PdfDocument()
+    val pageWidth = 595
+    val pageHeight = 842
+    val margin = 48f
+    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(35, 31, 42)
+        textSize = 11f
+        typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+    }
+    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(55, 43, 78)
+        textSize = 20f
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+    }
+    var pageNumber = 0
+    var page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageNumber).create())
+    var y = 58f
+    fun nextPage() {
+        document.finishPage(page)
+        page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageNumber).create())
+        y = 58f
+    }
+    page.canvas.drawText(bookTitle.take(70), margin, y, titlePaint)
+    y += 34f
+    val maxWidth = pageWidth - margin * 2
+    manuscript.lineSequence().forEach { paragraph ->
+        if (paragraph.isBlank()) {
+            y += 10f
+        } else {
+            var line = ""
+            paragraph.trim().split(Regex("\\s+")).forEach { word ->
+                val candidate = if (line.isEmpty()) word else "$line $word"
+                if (bodyPaint.measureText(candidate) > maxWidth && line.isNotEmpty()) {
+                    if (y > pageHeight - 54f) nextPage()
+                    page.canvas.drawText(line, margin, y, bodyPaint)
+                    y += 16f
+                    line = word
+                } else line = candidate
+            }
+            if (line.isNotEmpty()) {
+                if (y > pageHeight - 54f) nextPage()
+                page.canvas.drawText(line, margin, y, bodyPaint)
+                y += 16f
+            }
+        }
+        if (y > pageHeight - 54f) nextPage()
+    }
+    document.finishPage(page)
+    document.writeTo(output)
+    document.close()
 }
