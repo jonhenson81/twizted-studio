@@ -217,6 +217,31 @@ class MainActivity : ComponentActivity() {
                             .onFailure { ioMessage = "Text export failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
                 }
+                val modelImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) {
+                        coroutineScope.launch {
+                            aiBusy = true
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val modelDirectory = File(filesDir, "models")
+                                    if (!modelDirectory.exists() && !modelDirectory.mkdirs()) error("Could not create the model folder")
+                                    val destination = File(modelDirectory, "active-model.gguf")
+                                    contentResolver.openInputStream(uri)?.use { input ->
+                                        FileOutputStream(destination).use { output -> input.copyTo(output) }
+                                    } ?: error("Could not open the selected model")
+                                    destination.absolutePath
+                                }
+                            }
+                            result.onSuccess { path ->
+                                modelPath = path
+                                prefs.edit().putString("model_path", path).apply()
+                                aiResult = ""
+                                ioMessage = "Local model imported. It will load when you generate your first response."
+                            }.onFailure { ioMessage = "Model import failed: ${it.localizedMessage ?: "unknown error"}" }
+                            aiBusy = false
+                        }
+                    }
+                }
                 val manuscriptImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) {
                         runCatching {
