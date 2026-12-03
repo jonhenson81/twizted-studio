@@ -310,10 +310,16 @@ class MainActivity : ComponentActivity() {
                                 OutlinedTextField(value = chapter.title, onValueChange = { v -> updateChapter { it.copy(title = v) } },
                                     label = { Text("CHAPTER TITLE") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                                 Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf("Manuscript", "Edited", "Preview").forEach { view ->
+                                        FilterChip(selected = activeWritingView == view, onClick = { activeWritingView = view }, label = { Text(view) })
+                                    }
+                                }
+                                val displayedText = if (activeWritingView == "Edited") chapter.editedBody else chapter.body
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("MANUSCRIPT", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(activeWritingView.uppercase(), color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.weight(1f))
-                                    Text("${wordCount(chapter.body)} words", color = Muted, fontSize = 11.sp)
+                                    Text("${wordCount(displayedText)} words", color = Muted, fontSize = 11.sp)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = { manuscriptImportLauncher.launch(arrayOf("text/plain", "text/*")) }) { Text("Import .txt") }
