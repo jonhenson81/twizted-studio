@@ -23,6 +23,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 private val Ink = Color(0xFF101019)
 private val Panel = Color(0xFF1B1B29)
@@ -119,6 +124,7 @@ private fun encodeProjects(projects: List<ProjectData>): String {
 class MainActivity : ComponentActivity() {
     companion object { init { System.loadLibrary("twizted_llama") } }
     external fun nativeEngineVersion(): String
+    external fun nativeGenerate(modelPath: String, prompt: String, maxTokens: Int, threads: Int): String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,6 +139,11 @@ class MainActivity : ComponentActivity() {
                 var activeWritingView by remember { mutableStateOf("Manuscript") }
                 var saved by remember { mutableStateOf(true) }
                 var ioMessage by remember { mutableStateOf("") }
+                var modelPath by remember { mutableStateOf(prefs.getString("model_path", "") ?: "") }
+                var aiPrompt by remember { mutableStateOf("") }
+                var aiResult by remember { mutableStateOf("") }
+                var aiBusy by remember { mutableStateOf(false) }
+                val coroutineScope = rememberCoroutineScope()
                 var showNewProject by remember { mutableStateOf(false) }
                 var showNewChapter by remember { mutableStateOf(false) }
                 var draftName by remember { mutableStateOf("") }
