@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
                 var aiBusy by remember { mutableStateOf(false) }
+                var pendingBookExport by remember { mutableStateOf<String?>(null) }
                 val coroutineScope = rememberCoroutineScope()
                 var showNewProject by remember { mutableStateOf(false) }
                 var showNewChapter by remember { mutableStateOf(false) }
@@ -220,6 +221,17 @@ class MainActivity : ComponentActivity() {
                         }.onSuccess { ioMessage = "${activeWritingView} exported successfully." }
                             .onFailure { ioMessage = "Text export failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
+                }
+                val bookExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+                    if (uri != null) {
+                        runCatching {
+                            val content = pendingBookExport ?: error("No book content was prepared")
+                            contentResolver.openOutputStream(uri)?.use { output -> output.write(content.toByteArray(Charsets.UTF_8)) }
+                                ?: error("Could not open the book export destination")
+                        }.onSuccess { ioMessage = "Complete book exported successfully." }
+                            .onFailure { ioMessage = "Book export failed: ${it.localizedMessage ?: "unknown error"}" }
+                    }
+                    pendingBookExport = null
                 }
                 val modelImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) {
@@ -398,7 +410,23 @@ class MainActivity : ComponentActivity() {
                                         TextButton(onClick = {
                                             val safeName = chapter.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "chapter" }
                                             manuscriptExportLauncher.launch("$safeName-${activeWritingView.lowercase()}.txt")
-                                        }) { Text("Export .txt") }
+                                        }) { Text("Export chapter") }
+                                        TextButton(onClick = {
+                                            val edited = activeWritingView == "Edited"
+                                            pendingBookExport = buildString {
+                                                appendLine(project.title)
+                                                appendLine()
+                                                project.chapters.forEachIndexed { index, item ->
+                                                    appendLine("CHAPTER ${index + 1}: ${item.title}")
+                                                    appendLine()
+                                                    appendLine(if (edited) item.editedBody else item.body)
+                                                    appendLine()
+                                                    appendLine()
+                                                }
+                                            }
+                                            val safeBookName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
+                                            bookExportLauncher.launch("$safeBookName-${if (edited) "edited" else "manuscript"}.txt")
+                                        }) { Text("Export full book") }
                                     }
                                 }
                                 Spacer(Modifier.height(6.dp))
