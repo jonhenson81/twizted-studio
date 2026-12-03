@@ -229,6 +229,8 @@ class MainActivity : ComponentActivity() {
                 var showFindReplace by remember { mutableStateOf(false) }
                 var showExportMenu by remember { mutableStateOf(false) }
                 var focusWritingMode by remember { mutableStateOf(false) }
+                var editorFontSize by remember { mutableIntStateOf(prefs.getInt("editor_font_size", 16).coerceIn(14, 22)) }
+                LaunchedEffect(editorFontSize) { prefs.edit().putInt("editor_font_size", editorFontSize).apply() }
                 var findText by remember { mutableStateOf("") }
                 var replaceText by remember { mutableStateOf("") }
                 var revisionChoices by remember { mutableStateOf<List<ChapterRevision>>(emptyList()) }
@@ -821,6 +823,16 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 } else {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.End) {
+                                        Text("TEXT SIZE", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+                                        Spacer(Modifier.width(10.dp))
+                                        TextButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(14) },
+                                            enabled = editorFontSize > 14) { Text("A−") }
+                                        Text("$editorFontSize sp", color = Starlight, fontSize = 11.sp)
+                                        TextButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(22) },
+                                            enabled = editorFontSize < 22) { Text("A+") }
+                                    }
                                     OutlinedTextField(value = displayedText, onValueChange = { v ->
                                         if (activeWritingView == "Edited") updateChapter { it.copy(editedBody = v) }
                                         else updateChapter { it.copy(body = v) }
@@ -830,8 +842,8 @@ class MainActivity : ComponentActivity() {
                                     colors = fieldColors(),
                                     textStyle = LocalTextStyle.current.copy(
                                         color = Paper,
-                                        fontSize = if (wideLayout) 17.sp else 16.sp,
-                                        lineHeight = if (wideLayout) 29.sp else 26.sp
+                                        fontSize = editorFontSize.sp,
+                                        lineHeight = (editorFontSize * 1.65f).sp
                                     ))
                                 }
                                 val chapterIndex = project.chapters.indexOfFirst { it.id == chapter.id }
