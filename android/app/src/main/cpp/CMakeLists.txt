@@ -11,15 +11,14 @@ set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
-# Establish a reliable Android NDK CPU baseline first. Vulkan and OpenMP
-# require extra platform/toolchain dependencies and will be added back only
-# after separate Android builds validate those optional backends.
 set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
-# Resolve the root-level llama.cpp submodule directly; the old android/ symlink is invalid in CI.
+# Use the root-level submodule and bridge directly; Android-side symlinks
+# in this repository point to invalid relative locations in CI checkouts.
 set(LLAMA_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../../core-cpp/llama.cpp")
+set(TWIZTED_BRIDGE_SOURCE "${CMAKE_CURRENT_LIST_DIR}/../../../../../core-cpp/twizted_llama_bridge.cpp")
 add_subdirectory("${LLAMA_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama")
-add_library(twizted_llama SHARED twizted_llama_bridge.cpp twizted_jni.cpp)
+add_library(twizted_llama SHARED "${TWIZTED_BRIDGE_SOURCE}" twizted_jni.cpp)
 target_include_directories(twizted_llama PRIVATE
     "${LLAMA_SOURCE_DIR}/include"
     "${LLAMA_SOURCE_DIR}/ggml/include"
