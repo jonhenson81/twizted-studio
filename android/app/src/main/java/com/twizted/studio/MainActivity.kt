@@ -5,6 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -86,6 +88,36 @@ class MainActivity : ComponentActivity() {
         val engineVer = runCatching { nativeEngineVersion() }.getOrDefault("Native engine unavailable")
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel, primary = Purple, onBackground = Paper, onSurface = Paper)) {
+                val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                    if (uri != null) runCatching {
+                        contentResolver.openOutputStream(uri)?.use { it.write(encodeProjects(projects).toByteArray(Charsets.UTF_8)) }
+                    }
+                }
+                val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) runCatching {
+                        val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            ?: error("Could not read the selected backup")
+                        JSONArray(raw)
+                        val restored = decodeProjects(raw, prefs)
+                        require(restored.isNotEmpty()) { "Backup contains no books" }
+                        projects = restored
+                        selectedProjectId = restored.first().id
+                        selectedChapterId = restored.first().chapters.firstOrNull()?.id.orEmpty()
+                        activeTab = "Library"
+                    }
+                }
+                val manuscriptExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+                    if (uri != null && chapter != null) runCatching {
+                        contentResolver.openOutputStream(uri)?.use { it.write(chapter.body.toByteArray(Charsets.UTF_8)) }
+                    }
+                }
+                val manuscriptImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) runCatching {
+                        val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            ?: error("Could not read the selected manuscript")
+                        updateChapter { it.copy(body = text) }
+                    }
+                }
                 var projects by remember { mutableStateOf(decodeProjects(prefs.getString("projects_json", null), prefs)) }
                 var selectedProjectId by remember { mutableStateOf(projects.first().id) }
                 var selectedChapterId by remember { mutableStateOf(projects.first().chapters.firstOrNull()?.id.orEmpty()) }
@@ -143,7 +175,12 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Button(onClick = { draftName = ""; showNewProject = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) { Text("+ New book") }
                             }
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = { backupExportLauncher.launch("TwiztedStudio-Backup.json") }, modifier = Modifier.weight(1f)) { Text("Export backup") }
+                                OutlinedButton(onClick = { backupImportLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.weight(1f)) { Text("Import backup") }
+                            }
+                            Spacer(Modifier.height(8.dp))
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 projects.forEach { item ->
                                     Surface(color = if (item.id == selectedProjectId) Color(0xFF29233B) else Panel,
@@ -199,6 +236,13 @@ class MainActivity : ComponentActivity() {
                                     Text("MANUSCRIPT", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.weight(1f))
                                     Text("${wordCount(chapter.body)} words", color = Muted, fontSize = 11.sp)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { manuscriptImportLauncher.launch(arrayOf("text/plain", "text/*")) }) { Text("Import .txt") }
+                                    TextButton(onClick = {
+                                        val safeName = chapter.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "chapter" }
+                                        manuscriptExportLauncher.launch("$safeName.txt")
+                                    }) { Text("Export .txt") }
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 OutlinedTextField(value = chapter.body, onValueChange = { v -> updateChapter { it.copy(body = v) } },
