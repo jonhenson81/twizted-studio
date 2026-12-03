@@ -61,7 +61,9 @@ private data class ProjectData(
     val series: String = "",
     val genre: String = "",
     val synopsis: String = "",
-    val status: String = "Draft"
+    val status: String = "Draft",
+    val researchEntries: List<BibleEntry> = emptyList(),
+    val notes: String = ""
 )
 
 private fun decodeProjects(raw: String?, prefs: android.content.SharedPreferences): List<ProjectData> {
@@ -110,7 +112,8 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
                 readEntries("characterEntries", characters),
                 readEntries("locationEntries", locations),
                 readEntries("loreEntries", lore),
-                p.optString("author"), p.optString("series"), p.optString("genre"), p.optString("synopsis"), p.optString("status", "Draft"))
+                p.optString("author"), p.optString("series"), p.optString("genre"), p.optString("synopsis"), p.optString("status", "Draft"),
+                readEntries("researchEntries", p.optString("research")), p.optString("notes"))
         }.ifEmpty { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
     }.getOrElse { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
 }
@@ -136,6 +139,7 @@ private fun encodeProjects(projects: List<ProjectData>): String {
             .put("characterEntries", entriesJson(p.characterEntries))
             .put("locationEntries", entriesJson(p.locationEntries))
             .put("loreEntries", entriesJson(p.loreEntries))
+            .put("researchEntries", entriesJson(p.researchEntries)).put("notes", p.notes)
             .put("author", p.author).put("series", p.series).put("genre", p.genre)
             .put("synopsis", p.synopsis).put("status", p.status))
     }
@@ -200,14 +204,16 @@ class MainActivity : ComponentActivity() {
                 fun bibleEntries(category: String): List<BibleEntry> = when (category) {
                     "Characters" -> project.characterEntries
                     "Locations" -> project.locationEntries
-                    else -> project.loreEntries
+                    "Lore" -> project.loreEntries
+                    else -> project.researchEntries
                 }
                 fun updateBibleEntries(category: String, transform: (List<BibleEntry>) -> List<BibleEntry>) {
                     updateProject { p ->
                         when (category) {
                             "Characters" -> p.copy(characterEntries = transform(p.characterEntries), characters = "")
                             "Locations" -> p.copy(locationEntries = transform(p.locationEntries), locations = "")
-                            else -> p.copy(loreEntries = transform(p.loreEntries), lore = "")
+                            "Lore" -> p.copy(loreEntries = transform(p.loreEntries), lore = "")
+                            else -> p.copy(researchEntries = transform(p.researchEntries))
                         }
                     }
                 }
@@ -611,7 +617,7 @@ class MainActivity : ComponentActivity() {
                                         if (project.series.isNotBlank()) append("Series: ").append(project.series).append(". ")
                                         if (project.synopsis.isNotBlank()) appendLine("Book synopsis: " + project.synopsis.take(500))
                                         append("Chapter: ").append(chapter?.title ?: "Not selected").appendLine()
-                                        val references = (project.characterEntries + project.locationEntries + project.loreEntries).take(5)
+                                        val references = (project.characterEntries + project.locationEntries + project.loreEntries + project.researchEntries).take(8)
                                         if (references.isNotEmpty()) {
                                             appendLine("Story reference notes:")
                                             references.forEach { entry ->
@@ -654,8 +660,13 @@ class MainActivity : ComponentActivity() {
                             Text(project.title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Text("WORLD & STORY REFERENCE", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Text("Build a reference collection for this book.", color = Muted, fontSize = 11.sp)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("Characters", "Locations", "Lore").forEach { category ->
+                            Text("PROJECT NOTES", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            OutlinedTextField(value = project.notes, onValueChange = { value -> updateProject { it.copy(notes = value) } },
+                                placeholder = { Text("Ideas, themes, open questions, research leads…", color = Muted) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp, max = 150.dp), colors = fieldColors(),
+                                textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 13.sp, lineHeight = 19.sp))
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Characters", "Locations", "Lore", "Research").forEach { category ->
                                     FilterChip(selected = selectedBibleCategory == category, onClick = { selectedBibleCategory = category },
                                         label = { Text(category) })
                                 }
