@@ -1018,6 +1018,22 @@ class MainActivity : ComponentActivity() {
                                         if (project.synopsis.isNotBlank()) appendLine("Book synopsis: " + project.synopsis.take(500))
                                         if (project.notes.isNotBlank()) appendLine("Project notes: " + project.notes.take(600))
                                         append("Chapter: ").append(chapter?.title ?: "Not selected").appendLine()
+                                        val currentChapterIndex = project.chapters.indexOfFirst { it.id == chapter?.id }
+                                        val previousChapterContext = if (currentChapterIndex > 0) {
+                                            project.chapters.take(currentChapterIndex).takeLast(2).mapIndexed { offset, previousChapter ->
+                                                val previousIndex = currentChapterIndex - minOf(2, currentChapterIndex) + offset
+                                                val previousText = if (activeWritingView == "Edited") previousChapter.editedBody else previousChapter.body
+                                                Triple(previousIndex + 1, previousChapter.title, previousText.takeLast(650))
+                                            }.filter { it.third.isNotBlank() }
+                                        } else emptyList()
+                                        if (previousChapterContext.isNotEmpty()) {
+                                            appendLine("PREVIOUS CHAPTER CONTINUITY — excerpts only; these are earlier events, not the current continuation point:")
+                                            previousChapterContext.forEach { (number, title, excerpt) ->
+                                                append("Chapter ").append(number).append(" — ").append(title).appendLine()
+                                                appendLine(excerpt)
+                                            }
+                                            appendLine("Maintain continuity with these earlier events, character knowledge, and established facts. Do not repeat or continue from these excerpts.")
+                                        }
                                         val references = listOf(
                                             "Characters" to project.characterEntries,
                                             "Locations" to project.locationEntries,
