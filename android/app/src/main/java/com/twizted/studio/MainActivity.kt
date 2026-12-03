@@ -1055,8 +1055,11 @@ class MainActivity : ComponentActivity() {
                                 textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 13.sp, lineHeight = 19.sp))
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Characters", "Locations", "Lore", "Research").forEach { category ->
-                                    FilterChip(selected = selectedBibleCategory == category, onClick = { selectedBibleCategory = category },
-                                        label = { Text(category) })
+                                    val categoryCount = bibleEntries(category).size
+                                    FilterChip(selected = selectedBibleCategory == category, onClick = {
+                                        selectedBibleCategory = category
+                                        bibleSearchQuery = ""
+                                    }, label = { Text("$category  ·  $categoryCount") })
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
