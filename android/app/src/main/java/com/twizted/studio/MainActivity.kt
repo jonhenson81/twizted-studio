@@ -69,6 +69,25 @@ private data class ProjectData(
     val acknowledgements: String = ""
 )
 
+private fun validateProjectBackup(raw: String) {
+    val array = JSONArray(raw)
+    require(array.length() > 0) { "Backup contains no book projects." }
+    for (index in 0 until array.length()) {
+        val project = array.optJSONObject(index) ?: error("Backup project ${index + 1} is not a valid object.")
+        require(project.optString("id").isNotBlank()) { "Backup project ${index + 1} is missing its ID." }
+        require(project.optString("title").isNotBlank()) { "Backup project ${index + 1} is missing its title." }
+        val chapters = project.optJSONArray("chapters")
+            ?: error("Backup project ${index + 1} has no chapter list.")
+        for (chapterIndex in 0 until chapters.length()) {
+            val chapter = chapters.optJSONObject(chapterIndex)
+                ?: error("Chapter ${chapterIndex + 1} in project ${index + 1} is invalid.")
+            require(chapter.optString("title").isNotBlank()) {
+                "Chapter ${chapterIndex + 1} in project ${index + 1} is missing its title."
+            }
+        }
+    }
+}
+
 private fun decodeProjects(raw: String?, prefs: android.content.SharedPreferences): List<ProjectData> {
     if (raw.isNullOrBlank()) {
         val oldTitle = prefs.getString("project", "My first book") ?: "My first book"
@@ -254,7 +273,7 @@ class MainActivity : ComponentActivity() {
                         runCatching {
                             val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                                 ?: error("Could not read the selected backup")
-                            JSONArray(raw)
+                            validateProjectBackup(raw)
                             val restored = decodeProjects(raw, prefs)
                             require(restored.isNotEmpty()) { "Backup contains no books" }
                             projects = restored
@@ -906,6 +925,7 @@ class MainActivity : ComponentActivity() {
                                     TextButton(onClick = {
                                         runCatching {
                                             val raw = snapshot.readText(Charsets.UTF_8)
+                                            validateProjectBackup(raw)
                                             val restored = decodeProjects(raw, prefs)
                                             require(restored.isNotEmpty()) { "Snapshot contains no projects" }
                                             projects = restored
