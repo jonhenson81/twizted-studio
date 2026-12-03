@@ -44,7 +44,8 @@ private val Purple = Color(0xFFB69CFF)
 private val Muted = Color(0xFFAAA8BC)
 private val Paper = Color(0xFFF0EDF8)
 
-private data class ChapterData(val id: String, val title: String, val body: String = "", val editedBody: String = "")
+private data class ChapterRevision(val id: String, val createdAt: Long, val edited: Boolean, val content: String)
+private data class ChapterData(val id: String, val title: String, val body: String = "", val editedBody: String = "", val revisions: List<ChapterRevision> = emptyList())
 private data class BibleEntry(val id: String, val title: String, val details: String)
 private data class ProjectData(
     val id: String,
@@ -86,7 +87,12 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
             val chaptersJson = p.optJSONArray("chapters") ?: JSONArray()
             val chapters = (0 until chaptersJson.length()).map { j ->
                 val c = chaptersJson.getJSONObject(j)
-                ChapterData(c.optString("id"), c.optString("title", "Untitled chapter"), c.optString("body"), c.optString("editedBody"))
+                val revisionsJson = c.optJSONArray("revisions") ?: JSONArray()
+                val revisions = (0 until revisionsJson.length()).map { k ->
+                    val revision = revisionsJson.getJSONObject(k)
+                    ChapterRevision(revision.optString("id", "revision-$k"), revision.optLong("createdAt"), revision.optBoolean("edited"), revision.optString("content"))
+                }
+                ChapterData(c.optString("id"), c.optString("title", "Untitled chapter"), c.optString("body"), c.optString("editedBody"), revisions)
             }
             fun readEntries(key: String, legacy: String): List<BibleEntry> {
                 val stored = p.optJSONArray(key)
@@ -113,7 +119,13 @@ private fun encodeProjects(projects: List<ProjectData>): String {
     val array = JSONArray()
     projects.forEach { p ->
         val chapters = JSONArray()
-        p.chapters.forEach { c -> chapters.put(JSONObject().put("id", c.id).put("title", c.title).put("body", c.body).put("editedBody", c.editedBody)) }
+        p.chapters.forEach { c ->
+            val revisions = JSONArray()
+            c.revisions.forEach { revision ->
+                revisions.put(JSONObject().put("id", revision.id).put("createdAt", revision.createdAt).put("edited", revision.edited).put("content", revision.content))
+            }
+            chapters.put(JSONObject().put("id", c.id).put("title", c.title).put("body", c.body).put("editedBody", c.editedBody).put("revisions", revisions))
+        }
         fun entriesJson(entries: List<BibleEntry>): JSONArray {
             val result = JSONArray()
             entries.forEach { entry -> result.put(JSONObject().put("id", entry.id).put("title", entry.title).put("details", entry.details)) }
@@ -168,6 +180,8 @@ class MainActivity : ComponentActivity() {
                 var showProjectDetails by remember { mutableStateOf(false) }
                 var showRecoveryDialog by remember { mutableStateOf(false) }
                 var recoveryChoices by remember { mutableStateOf<List<File>>(emptyList()) }
+                var showRevisionDialog by remember { mutableStateOf(false) }
+                var revisionChoices by remember { mutableStateOf<List<ChapterRevision>>(emptyList()) }
                 var editingProjectId by remember { mutableStateOf<String?>(null) }
                 var draftAuthor by remember { mutableStateOf("") }
                 var draftSeries by remember { mutableStateOf("") }
@@ -457,6 +471,20 @@ class MainActivity : ComponentActivity() {
                                 }
                                 if (activeWritingView != "Preview") {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = {
+                                            val current = if (activeWritingView == "Edited") chapter.editedBody else chapter.body
+                                            if (current.isNotBlank()) {
+                                                val revision = ChapterRevision("revision-${System.currentTimeMillis()}", System.currentTimeMillis(), activeWritingView == "Edited", current)
+                                                updateChapter { it.copy(revisions = (it.revisions + revision).takeLast(30)) }
+                                                ioMessage = "Chapter version saved."
+                                            } else ioMessage = "Write some text before saving a version."
+                                        }) { Text("Save version") }
+                                        TextButton(onClick = {
+                                            revisionChoices = chapter.revisions.filter { it.edited == (activeWritingView == "Edited") }.sortedByDescending { it.createdAt }
+                                            showRevisionDialog = true
+                                        }) { Text("History (${chapter.revisions.size})") }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (activeWritingView == "Manuscript") {
                                             TextButton(onClick = { manuscriptImportLauncher.launch(arrayOf("text/plain", "text/*")) }) { Text("Import .txt") }
                                         }
@@ -675,6 +703,32 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(8.dp))
                 }
 
+                if (showRevisionDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showRevisionDialog = false },
+                        title = { Text("Chapter version history") },
+                        text = {
+                            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                                Text("Saved versions for the ${if (activeWritingView == "Edited") "edited draft" else "original manuscript"}. Up to 30 versions are kept per chapter.", color = Muted, fontSize = 12.sp)
+                                Spacer(Modifier.height(8.dp))
+                                if (revisionChoices.isEmpty()) Text("No saved versions for this view yet.", color = Muted)
+                                revisionChoices.forEach { revision ->
+                                    TextButton(onClick = {
+                                        updateChapter { if (revision.edited) it.copy(editedBody = revision.content) else it.copy(body = revision.content) }
+                                        ioMessage = "Restored chapter version from ${java.text.SimpleDateFormat("MMM d, yyyy • HH:mm", java.util.Locale.getDefault()).format(java.util.Date(revision.createdAt))}."
+                                        showRevisionDialog = false
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth()) {
+                                            Text(java.text.SimpleDateFormat("MMM d, yyyy • HH:mm", java.util.Locale.getDefault()).format(java.util.Date(revision.createdAt)), color = Paper)
+                                            Text("${wordCount(revision.content)} words • Tap to restore", color = Muted, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showRevisionDialog = false }) { Text("Close") } }
+                    )
+                }
                 if (showRecoveryDialog) {
                     AlertDialog(
                         onDismissRequest = { showRecoveryDialog = false },
