@@ -217,6 +217,7 @@ class MainActivity : ComponentActivity() {
                 var draftName by remember { mutableStateOf("") }
                 var selectedBibleCategory by remember { mutableStateOf("Characters") }
                 var bibleSearchQuery by remember { mutableStateOf("") }
+                var bibleSortAlphabetically by remember { mutableStateOf(false) }
                 var pendingDeleteBibleEntryId by remember { mutableStateOf<String?>(null) }
                 var showBibleEntryDialog by remember { mutableStateOf(false) }
                 var editingBibleEntryId by remember { mutableStateOf<String?>(null) }
@@ -1094,13 +1095,23 @@ class MainActivity : ComponentActivity() {
                                 val categoryWordCount = allEntries.sumOf { entry ->
                                     entry.details.trim().split(Regex("\\s+")).count { it.isNotBlank() }
                                 }
-                                Text(
-                                    "${allEntries.size} entries  ·  $categoryWordCount reference words",
-                                    color = Muted, fontSize = 10.sp
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${allEntries.size} entries  ·  $categoryWordCount reference words",
+                                        color = Muted, fontSize = 10.sp
+                                    )
+                                    TextButton(onClick = { bibleSortAlphabetically = !bibleSortAlphabetically }) {
+                                        Text(if (bibleSortAlphabetically) "A–Z" else "Recent order", color = Purple, fontSize = 11.sp)
+                                    }
+                                }
                                 val query = bibleSearchQuery.trim()
-                                val entries = allEntries.filter { query.isBlank() ||
+                                val matchingEntries = allEntries.filter { query.isBlank() ||
                                     it.title.contains(query, ignoreCase = true) || it.details.contains(query, ignoreCase = true) }
+                                val entries = if (bibleSortAlphabetically) matchingEntries.sortedBy { it.title.lowercase() } else matchingEntries
                                 if (entries.isEmpty()) {
                                     Text(
                                         if (allEntries.isEmpty()) "This archive is waiting for its first entry." else "No matching entries. Try another search.",
