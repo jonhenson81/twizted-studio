@@ -231,6 +231,8 @@ class MainActivity : ComponentActivity() {
                 var showFindReplace by remember { mutableStateOf(false) }
                 var showExportMenu by remember { mutableStateOf(false) }
                 var focusWritingMode by remember { mutableStateOf(false) }
+                var showWritingReferences by remember { mutableStateOf(false) }
+                var writingReferenceCategory by remember { mutableStateOf("Characters") }
                 var editorFontSize by remember { mutableIntStateOf(prefs.getInt("editor_font_size", 16).coerceIn(14, 22)) }
                 LaunchedEffect(editorFontSize) { prefs.edit().putInt("editor_font_size", editorFontSize).apply() }
                 var findText by remember { mutableStateOf("") }
@@ -834,6 +836,50 @@ class MainActivity : ComponentActivity() {
                                         Text("$editorFontSize sp", color = Starlight, fontSize = 11.sp)
                                         TextButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(22) },
                                             enabled = editorFontSize < 22) { Text("A+") }
+                                    }
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(onClick = { showWritingReferences = !showWritingReferences }) {
+                                            Text(if (showWritingReferences) "Hide Story Bible references" else "✦ Story Bible references")
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        Text("${bibleEntries(writingReferenceCategory).size} entries", color = Muted, fontSize = 10.sp)
+                                    }
+                                    if (showWritingReferences) {
+                                        Surface(color = Nebula.copy(alpha = 0.72f), shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    listOf("Characters", "Locations", "Lore", "Research").forEach { category ->
+                                                        FilterChip(selected = writingReferenceCategory == category,
+                                                            onClick = { writingReferenceCategory = category },
+                                                            label = { Text(category) })
+                                                    }
+                                                }
+                                                val writingReferences = bibleEntries(writingReferenceCategory).take(4)
+                                                if (writingReferences.isEmpty()) {
+                                                    Text("No ${writingReferenceCategory.lowercase()} references yet. Add entries in the Lore Archive.",
+                                                        color = Muted, fontSize = 12.sp)
+                                                } else {
+                                                    writingReferences.forEach { reference ->
+                                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                Text(reference.title, color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                                Text(reference.details, color = Muted, fontSize = 11.sp, maxLines = 2,
+                                                                    overflow = TextOverflow.Ellipsis)
+                                                            }
+                                                            TextButton(onClick = {
+                                                                clipboardManager.setText(AnnotatedString("${writingReferenceCategory}: ${reference.title}\\n${reference.details}"))
+                                                                ioMessage = "${reference.title} copied. Your manuscript was not changed."
+                                                            }) { Text("Copy") }
+                                                        }
+                                                    }
+                                                    if (bibleEntries(writingReferenceCategory).size > 4) {
+                                                        Text("Showing the first 4 entries. Open the Lore Archive to browse the full category.",
+                                                            color = Muted, fontSize = 10.sp)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                     OutlinedTextField(value = displayedText, onValueChange = { v ->
                                         if (activeWritingView == "Edited") updateChapter { it.copy(editedBody = v) }
