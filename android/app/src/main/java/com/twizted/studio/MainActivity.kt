@@ -420,6 +420,32 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        "AI Core" -> {
+                            Text("LOCAL AI CORE", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("On-device writing assistance. Import a GGUF model to begin.", color = Muted, fontSize = 11.sp)
+                            OutlinedButton(onClick = { modelImportLauncher.launch(arrayOf("application/octet-stream", "*/*")) }, enabled = !aiBusy) { Text("Import GGUF model") }
+                            Text(if (modelPath.isBlank()) "No model selected" else File(modelPath).name, color = Muted, fontSize = 11.sp)
+                            OutlinedTextField(value = aiPrompt, onValueChange = { aiPrompt = it }, label = { Text("Writing prompt") }, minLines = 4, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                            Button(onClick = {
+                                if (modelPath.isBlank()) ioMessage = "Import a GGUF model first."
+                                else if (aiPrompt.isBlank()) ioMessage = "Enter a prompt first."
+                                else coroutineScope.launch {
+                                    aiBusy = true
+                                    aiResult = withContext(Dispatchers.IO) { runCatching { nativeGenerate(modelPath, aiPrompt, 180, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }.getOrElse { "AI Core error: " + it.localizedMessage } }
+                                    aiBusy = false
+                                }
+                            }, enabled = !aiBusy) { Text(if (aiBusy) "Generating…" else "Generate") }
+                            if (aiResult.isNotBlank()) {
+                                Text("SUGGESTED TEXT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(aiResult, color = Paper, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()))
+                                if (!aiResult.startsWith("AI Core error") && chapter != null) TextButton(onClick = {
+                                    updateChapter { current -> current.copy(editedBody = current.editedBody + System.lineSeparator() + System.lineSeparator() + aiResult) }
+                                    activeTab = "Write"
+                                    activeWritingView = "Edited"
+                                    ioMessage = "Suggestion added to edited draft; original manuscript preserved."
+                                }) { Text("Add to edited draft") }
+                            }
+                        }
                         else -> {
                             Text(project.title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Text("WORLD & STORY REFERENCE", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
