@@ -435,8 +435,31 @@ class MainActivity : ComponentActivity() {
                                 if (modelPath.isBlank()) ioMessage = "Import a GGUF model first."
                                 else if (aiPrompt.isBlank()) ioMessage = "Enter a prompt first."
                                 else coroutineScope.launch {
+                                    val request = buildString {
+                                        append("Book: ").append(project.title).append(". ")
+                                        if (project.author.isNotBlank()) append("Author: ").append(project.author).append(". ")
+                                        if (project.genre.isNotBlank()) append("Genre: ").append(project.genre).append(". ")
+                                        append("Chapter: ").append(chapter?.title ?: "Not selected").appendLine()
+                                        val references = (project.characterEntries + project.locationEntries + project.loreEntries).take(5)
+                                        if (references.isNotEmpty()) {
+                                            appendLine("Story reference notes:")
+                                            references.forEach { entry ->
+                                                append("- ").append(entry.title).append(": ").append(entry.details.take(180)).appendLine()
+                                            }
+                                        }
+                                        if (!chapter?.body.isNullOrBlank()) {
+                                            appendLine("Recent manuscript context:")
+                                            append(chapter?.body?.takeLast(1800))
+                                            appendLine()
+                                        }
+                                        appendLine("User request:")
+                                        append(aiPrompt.trim())
+                                    }
                                     aiBusy = true
-                                    aiResult = withContext(Dispatchers.IO) { runCatching { nativeGenerate(modelPath, aiPrompt, 180, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }.getOrElse { "AI Core error: " + it.localizedMessage } }
+                                    aiResult = withContext(Dispatchers.IO) {
+                                        runCatching { nativeGenerate(modelPath, request, 180, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
+                                            .getOrElse { "AI Core error: " + (it.localizedMessage ?: "generation failed") }
+                                    }
                                     aiBusy = false
                                 }
                             }, enabled = !aiBusy) { Text(if (aiBusy) "Generating…" else "Generate") }
