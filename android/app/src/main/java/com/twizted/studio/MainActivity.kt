@@ -63,7 +63,10 @@ private data class ProjectData(
     val synopsis: String = "",
     val status: String = "Draft",
     val researchEntries: List<BibleEntry> = emptyList(),
-    val notes: String = ""
+    val notes: String = "",
+    val dedication: String = "",
+    val copyright: String = "",
+    val acknowledgements: String = ""
 )
 
 private fun decodeProjects(raw: String?, prefs: android.content.SharedPreferences): List<ProjectData> {
@@ -113,7 +116,8 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
                 readEntries("locationEntries", locations),
                 readEntries("loreEntries", lore),
                 p.optString("author"), p.optString("series"), p.optString("genre"), p.optString("synopsis"), p.optString("status", "Draft"),
-                readEntries("researchEntries", p.optString("research")), p.optString("notes"))
+                readEntries("researchEntries", p.optString("research")), p.optString("notes"),
+                p.optString("dedication"), p.optString("copyright"), p.optString("acknowledgements"))
         }.ifEmpty { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
     }.getOrElse { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
 }
@@ -140,6 +144,7 @@ private fun encodeProjects(projects: List<ProjectData>): String {
             .put("locationEntries", entriesJson(p.locationEntries))
             .put("loreEntries", entriesJson(p.loreEntries))
             .put("researchEntries", entriesJson(p.researchEntries)).put("notes", p.notes)
+            .put("dedication", p.dedication).put("copyright", p.copyright).put("acknowledgements", p.acknowledgements)
             .put("author", p.author).put("series", p.series).put("genre", p.genre)
             .put("synopsis", p.synopsis).put("status", p.status))
     }
@@ -191,6 +196,9 @@ class MainActivity : ComponentActivity() {
                 var draftSeries by remember { mutableStateOf("") }
                 var draftGenre by remember { mutableStateOf("") }
                 var draftSynopsis by remember { mutableStateOf("") }
+                var draftDedication by remember { mutableStateOf("") }
+                var draftCopyright by remember { mutableStateOf("") }
+                var draftAcknowledgements by remember { mutableStateOf("") }
                 var draftStatus by remember { mutableStateOf("Draft") }
                 val project = projects.firstOrNull { it.id == selectedProjectId } ?: projects.first()
                 val chapter = project.chapters.firstOrNull { it.id == selectedChapterId } ?: project.chapters.firstOrNull()
@@ -419,6 +427,9 @@ class MainActivity : ComponentActivity() {
                                                     draftSeries = item.series
                                                     draftGenre = item.genre
                                                     draftSynopsis = item.synopsis
+                                                    draftDedication = item.dedication
+                                                    draftCopyright = item.copyright
+                                                    draftAcknowledgements = item.acknowledgements
                                                     draftStatus = item.status
                                                     showProjectDetails = true
                                                 }) { Text("Details") }
@@ -507,7 +518,11 @@ class MainActivity : ComponentActivity() {
                                             val edited = activeWritingView == "Edited"
                                             pendingBookPdf = buildString {
                                                 appendLine(project.title)
+                                                if (project.author.isNotBlank()) appendLine("by ${project.author}")
                                                 appendLine()
+                                                if (project.dedication.isNotBlank()) { appendLine("DEDICATION"); appendLine(project.dedication); appendLine() }
+                                                if (project.copyright.isNotBlank()) { appendLine("COPYRIGHT"); appendLine(project.copyright); appendLine() }
+                                                if (project.acknowledgements.isNotBlank()) { appendLine("ACKNOWLEDGEMENTS"); appendLine(project.acknowledgements); appendLine() }
                                                 project.chapters.forEachIndexed { index, item ->
                                                     appendLine("CHAPTER ${index + 1}: ${item.title}")
                                                     appendLine()
@@ -784,6 +799,11 @@ class MainActivity : ComponentActivity() {
                                 OutlinedTextField(value = draftSeries, onValueChange = { draftSeries = it }, label = { Text("Series") }, singleLine = true)
                                 OutlinedTextField(value = draftGenre, onValueChange = { draftGenre = it }, label = { Text("Genre") }, singleLine = true)
                                 OutlinedTextField(value = draftSynopsis, onValueChange = { draftSynopsis = it }, label = { Text("Synopsis") }, minLines = 3)
+                                Divider(color = Color(0xFF454154))
+                                Text("FRONT MATTER", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                OutlinedTextField(value = draftDedication, onValueChange = { draftDedication = it }, label = { Text("Dedication") }, minLines = 2)
+                                OutlinedTextField(value = draftCopyright, onValueChange = { draftCopyright = it }, label = { Text("Copyright / edition line") }, minLines = 2)
+                                OutlinedTextField(value = draftAcknowledgements, onValueChange = { draftAcknowledgements = it }, label = { Text("Acknowledgements") }, minLines = 3)
                                 Text("STATUS", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     listOf("Draft", "Editing", "Complete").forEach { value ->
@@ -795,7 +815,8 @@ class MainActivity : ComponentActivity() {
                         confirmButton = { TextButton(onClick = {
                             val id = editingProjectId
                             projects = projects.map { p -> if (p.id == id) p.copy(author = draftAuthor.trim(),
-                                series = draftSeries.trim(), genre = draftGenre.trim(), synopsis = draftSynopsis.trim(), status = draftStatus) else p }
+                                series = draftSeries.trim(), genre = draftGenre.trim(), synopsis = draftSynopsis.trim(), status = draftStatus,
+                                dedication = draftDedication.trim(), copyright = draftCopyright.trim(), acknowledgements = draftAcknowledgements.trim()) else p }
                             showProjectDetails = false
                         }) { Text("Save details") } },
                         dismissButton = { TextButton(onClick = { showProjectDetails = false }) { Text("Cancel") } })
@@ -950,27 +971,32 @@ private fun writeBookEpub(output: java.io.OutputStream, book: ProjectData, edite
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
 </container>""")
+        val frontMatter = buildString {
+            append("<section epub:type=\"titlepage\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><h1>${xmlEscape(book.title)}</h1>")
+            if (book.author.isNotBlank()) append("<p class=\"author\">by ${xmlEscape(book.author)}</p>")
+            append("</section>")
+            if (book.dedication.isNotBlank()) append("<section><h2>Dedication</h2><p>${xmlEscape(book.dedication).replace("\\n", "<br/>")}</p></section>")
+            if (book.copyright.isNotBlank()) append("<section><h2>Copyright</h2><p>${xmlEscape(book.copyright).replace("\\n", "<br/>")}</p></section>")
+            if (book.acknowledgements.isNotBlank()) append("<section><h2>Acknowledgements</h2><p>${xmlEscape(book.acknowledgements).replace("\\n", "<br/>")}</p></section>")
+        }
+        add("OEBPS/front-matter.xhtml", """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${xmlEscape(book.title)}</title><link rel="stylesheet" href="style.css" type="text/css"/></head><body>$frontMatter</body></html>""")
         val chapterFiles = book.chapters.mapIndexed { index, chapter ->
             val fileName = "chapter-${index + 1}.xhtml"
             val body = if (edited) chapter.editedBody else chapter.body
             val paragraphs = body.split(Regex("\\r?\\n\\s*\\r?\\n"))
                 .filter { it.isNotBlank() }
-                .joinToString("\n") { paragraph ->
-                    "<p>" + xmlEscape(paragraph.trim()).replace("\n", "<br/>") + "</p>"
-                }
+                .joinToString("\\n") { paragraph -> "<p>" + xmlEscape(paragraph.trim()).replace("\\n", "<br/>") + "</p>" }
             add("OEBPS/$fileName", """<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<html xmlns="http://www.w3.org/1999/xhtml">
 <head><title>${xmlEscape(chapter.title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
-<body><h1>${xmlEscape(chapter.title)}</h1>
-$paragraphs
-</body></html>""")
+<body><h1>${xmlEscape(chapter.title)}</h1>$paragraphs</body></html>""")
             fileName
         }
-        add("OEBPS/style.css", """body { font-family: serif; line-height: 1.55; margin: 5%; } h1 { text-align: center; margin: 2em 0; } p { text-indent: 1.2em; margin: 0.5em 0; }""")
-        val manifestItems = chapterFiles.mapIndexed { index, file ->
+        val manifestItems = """<item id="front" href="front-matter.xhtml" media-type="application/xhtml+xml"/>""" + "\n" + chapterFiles.mapIndexed { index, file ->
             """<item id="chapter${index + 1}" href="$file" media-type="application/xhtml+xml"/>"""
         }.joinToString("\n")
-        val spineItems = chapterFiles.indices.joinToString("\n") { index -> """<itemref idref="chapter${index + 1}"/>""" }
+        val spineItems = """<itemref idref="front"/>""" + "\n" + chapterFiles.indices.joinToString("\n") { index -> """<itemref idref="chapter${index + 1}"/>""" }
         add("OEBPS/nav.xhtml", """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
 <head><title>Contents</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>
