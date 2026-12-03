@@ -457,6 +457,8 @@ class MainActivity : ComponentActivity() {
                                         append("Book: ").append(project.title).append(". ")
                                         if (project.author.isNotBlank()) append("Author: ").append(project.author).append(". ")
                                         if (project.genre.isNotBlank()) append("Genre: ").append(project.genre).append(". ")
+                                        if (project.series.isNotBlank()) append("Series: ").append(project.series).append(". ")
+                                        if (project.synopsis.isNotBlank()) appendLine("Book synopsis: " + project.synopsis.take(500))
                                         append("Chapter: ").append(chapter?.title ?: "Not selected").appendLine()
                                         val references = (project.characterEntries + project.locationEntries + project.loreEntries).take(5)
                                         if (references.isNotEmpty()) {
@@ -466,8 +468,13 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                         if (!chapter?.body.isNullOrBlank()) {
-                                            appendLine("Recent manuscript context:")
-                                            append(chapter?.body?.takeLast(1800))
+                                            appendLine("Original manuscript context (latest passage):")
+                                            append(chapter?.body?.takeLast(1400))
+                                            appendLine()
+                                        }
+                                        if (!chapter?.editedBody.isNullOrBlank()) {
+                                            appendLine("Edited draft context (latest passage):")
+                                            append(chapter?.editedBody?.takeLast(1000))
                                             appendLine()
                                         }
                                         appendLine("User request:")
