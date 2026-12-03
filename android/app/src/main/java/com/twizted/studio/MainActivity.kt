@@ -468,8 +468,8 @@ class MainActivity : ComponentActivity() {
                         "Library" -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("YOUR PROJECTS", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                                    Text("${projects.size} book projects stored on this device", color = Muted, fontSize = 11.sp)
+                                    Text("THE ARCHIVE", color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.7.sp)
+                                    Text("${projects.size} stories held in your private library", color = Muted, fontSize = 11.sp)
                                 }
                                 Button(onClick = { draftName = ""; showNewProject = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) { Text("+ New book") }
                             }
@@ -786,11 +786,23 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         "AI Core" -> {
-                            Text("LOCAL AI CORE", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text("On-device writing assistance. Import a GGUF model to begin.", color = Muted, fontSize = 11.sp)
-                            OutlinedButton(onClick = { modelImportLauncher.launch(arrayOf("application/octet-stream", "*/*")) }, enabled = !aiBusy) { Text("Import GGUF model") }
-                            Text(if (modelPath.isBlank()) "No model selected" else File(modelPath).name, color = Muted, fontSize = 11.sp)
-                            Text("QUICK WRITING ACTIONS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Surface(
+                                color = Color(0xFF211833),
+                                shape = RoundedCornerShape(19.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.padding(if (wideLayout) 19.dp else 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text("✦  THE WRITING ORACLE", color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.25.sp)
+                                    Text("Private, on-device writing assistance. Your manuscript stays on this device.", color = Muted, fontSize = 11.sp)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = { modelImportLauncher.launch(arrayOf("application/octet-stream", "*/*")) }, enabled = !aiBusy) { Text("Import GGUF model") }
+                                        Text(if (modelPath.isBlank()) "No model" else File(modelPath).name,
+                                            color = if (modelPath.isBlank()) Muted else Purple, fontSize = 10.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                            Text("QUICK WRITING ACTIONS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(
                                     "Continue" to "Continue the selected chapter from the exact end of the active draft. Write only new story prose; do not repeat or summarize existing text. Preserve the established POV, tense, voice, character knowledge, continuity, and scene momentum. Do not resolve major mysteries or introduce unsupported canon.",
@@ -926,7 +938,7 @@ class MainActivity : ComponentActivity() {
                         }
                         else -> {
                             Text(project.title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text("WORLD & STORY REFERENCE", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("✧  THE LORE ARCHIVE", color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.25.sp)
                             Text("Build a reference collection for this book.", color = Muted, fontSize = 11.sp)
                             Text("PROJECT NOTES", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             OutlinedTextField(value = project.notes, onValueChange = { value -> updateProject { it.copy(notes = value) } },
