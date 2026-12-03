@@ -31,13 +31,17 @@ private val Muted = Color(0xFFAAA8BC)
 private val Paper = Color(0xFFF0EDF8)
 
 private data class ChapterData(val id: String, val title: String, val body: String = "")
+private data class BibleEntry(val id: String, val title: String, val details: String)
 private data class ProjectData(
     val id: String,
     val title: String,
     val chapters: List<ChapterData>,
     val characters: String = "",
     val locations: String = "",
-    val lore: String = ""
+    val lore: String = "",
+    val characterEntries: List<BibleEntry> = emptyList(),
+    val locationEntries: List<BibleEntry> = emptyList(),
+    val loreEntries: List<BibleEntry> = emptyList()
 )
 
 private fun decodeProjects(raw: String?, prefs: android.content.SharedPreferences): List<ProjectData> {
@@ -61,8 +65,22 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
                 val c = chaptersJson.getJSONObject(j)
                 ChapterData(c.optString("id"), c.optString("title", "Untitled chapter"), c.optString("body"))
             }
+            fun readEntries(key: String, legacy: String): List<BibleEntry> {
+                val stored = p.optJSONArray(key)
+                if (stored != null) return (0 until stored.length()).map { index ->
+                    val entry = stored.getJSONObject(index)
+                    BibleEntry(entry.optString("id", "$key-$index"), entry.optString("title", "Untitled entry"), entry.optString("details"))
+                }
+                return if (legacy.isNotBlank()) listOf(BibleEntry("legacy-$key", "Imported notes", legacy)) else emptyList()
+            }
+            val characters = p.optString("characters")
+            val locations = p.optString("locations")
+            val lore = p.optString("lore")
             ProjectData(p.optString("id"), p.optString("title", "Untitled project"), chapters,
-                p.optString("characters"), p.optString("locations"), p.optString("lore"))
+                characters, locations, lore,
+                readEntries("characterEntries", characters),
+                readEntries("locationEntries", locations),
+                readEntries("loreEntries", lore))
         }.ifEmpty { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
     }.getOrElse { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
 }
@@ -72,8 +90,16 @@ private fun encodeProjects(projects: List<ProjectData>): String {
     projects.forEach { p ->
         val chapters = JSONArray()
         p.chapters.forEach { c -> chapters.put(JSONObject().put("id", c.id).put("title", c.title).put("body", c.body)) }
+        fun entriesJson(entries: List<BibleEntry>): JSONArray {
+            val result = JSONArray()
+            entries.forEach { entry -> result.put(JSONObject().put("id", entry.id).put("title", entry.title).put("details", entry.details)) }
+            return result
+        }
         array.put(JSONObject().put("id", p.id).put("title", p.title).put("chapters", chapters)
-            .put("characters", p.characters).put("locations", p.locations).put("lore", p.lore))
+            .put("characters", p.characters).put("locations", p.locations).put("lore", p.lore)
+            .put("characterEntries", entriesJson(p.characterEntries))
+            .put("locationEntries", entriesJson(p.locationEntries))
+            .put("loreEntries", entriesJson(p.loreEntries)))
     }
     return array.toString()
 }
@@ -96,6 +122,11 @@ class MainActivity : ComponentActivity() {
                 var showNewProject by remember { mutableStateOf(false) }
                 var showNewChapter by remember { mutableStateOf(false) }
                 var draftName by remember { mutableStateOf("") }
+                var selectedBibleCategory by remember { mutableStateOf("Characters") }
+                var showBibleEntryDialog by remember { mutableStateOf(false) }
+                var editingBibleEntryId by remember { mutableStateOf<String?>(null) }
+                var draftBibleTitle by remember { mutableStateOf("") }
+                var draftBibleDetails by remember { mutableStateOf("") }
                 val project = projects.firstOrNull { it.id == selectedProjectId } ?: projects.first()
                 val chapter = project.chapters.firstOrNull { it.id == selectedChapterId } ?: project.chapters.firstOrNull()
 
@@ -104,6 +135,20 @@ class MainActivity : ComponentActivity() {
                 }
                 fun updateChapter(transform: (ChapterData) -> ChapterData) {
                     updateProject { p -> p.copy(chapters = p.chapters.map { if (it.id == chapter?.id) transform(it) else it }) }
+                }
+                fun bibleEntries(category: String): List<BibleEntry> = when (category) {
+                    "Characters" -> project.characterEntries
+                    "Locations" -> project.locationEntries
+                    else -> project.loreEntries
+                }
+                fun updateBibleEntries(category: String, transform: (List<BibleEntry>) -> List<BibleEntry>) {
+                    updateProject { p ->
+                        when (category) {
+                            "Characters" -> p.copy(characterEntries = transform(p.characterEntries), characters = "")
+                            "Locations" -> p.copy(locationEntries = transform(p.locationEntries), locations = "")
+                            else -> p.copy(loreEntries = transform(p.loreEntries), lore = "")
+                        }
+                    }
                 }
 
                 val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
