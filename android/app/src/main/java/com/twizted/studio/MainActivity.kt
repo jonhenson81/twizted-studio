@@ -216,6 +216,8 @@ class MainActivity : ComponentActivity() {
                 var showNewChapter by remember { mutableStateOf(false) }
                 var draftName by remember { mutableStateOf("") }
                 var selectedBibleCategory by remember { mutableStateOf("Characters") }
+                var bibleSearchQuery by remember { mutableStateOf("") }
+                var pendingDeleteBibleEntryId by remember { mutableStateOf<String?>(null) }
                 var showBibleEntryDialog by remember { mutableStateOf(false) }
                 var editingBibleEntryId by remember { mutableStateOf<String?>(null) }
                 var draftBibleTitle by remember { mutableStateOf("") }
@@ -1028,9 +1030,28 @@ class MainActivity : ComponentActivity() {
                                     showBibleEntryDialog = true
                                 }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) { Text("+ Add entry") }
                             }
+                            OutlinedTextField(
+                                value = bibleSearchQuery,
+                                onValueChange = { bibleSearchQuery = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                placeholder = { Text("Search ${selectedBibleCategory.lowercase()}…", color = Muted) },
+                                trailingIcon = {
+                                    if (bibleSearchQuery.isNotBlank()) TextButton(onClick = { bibleSearchQuery = "" }) { Text("Clear") }
+                                },
+                                colors = fieldColors()
+                            )
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                val entries = bibleEntries(selectedBibleCategory)
-                                if (entries.isEmpty()) Text("No entries yet. Add your first reference.", color = Muted)
+                                val allEntries = bibleEntries(selectedBibleCategory)
+                                val query = bibleSearchQuery.trim()
+                                val entries = allEntries.filter { query.isBlank() ||
+                                    it.title.contains(query, ignoreCase = true) || it.details.contains(query, ignoreCase = true) }
+                                if (entries.isEmpty()) {
+                                    Text(
+                                        if (allEntries.isEmpty()) "This archive is waiting for its first entry." else "No matching entries. Try another search.",
+                                        color = Muted, modifier = Modifier.padding(vertical = 16.dp)
+                                    )
+                                }
                                 entries.forEach { entry ->
                                     Surface(color = Color(0xE6191428), shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(if (wideLayout) 18.dp else 13.dp)) {
@@ -1050,7 +1071,7 @@ class MainActivity : ComponentActivity() {
                                                     draftBibleDetails = entry.details
                                                     showBibleEntryDialog = true
                                                 }) { Text("Edit") }
-                                                TextButton(onClick = { updateBibleEntries(selectedBibleCategory) { list -> list.filterNot { it.id == entry.id } } }) {
+                                                TextButton(onClick = { pendingDeleteBibleEntryId = entry.id }) {
                                                     Text("Delete", color = Color(0xFFE39AAB))
                                                 }
                                             }
@@ -1274,6 +1295,21 @@ class MainActivity : ComponentActivity() {
                             }) { Text("Delete chapter", color = Color(0xFFE39AAB)) }
                         },
                         dismissButton = { TextButton(onClick = { pendingDeleteChapterId = null }) { Text("Cancel") } }
+                    )
+                }
+                if (pendingDeleteBibleEntryId != null) {
+                    val deletingEntry = bibleEntries(selectedBibleCategory).firstOrNull { it.id == pendingDeleteBibleEntryId }
+                    AlertDialog(
+                        onDismissRequest = { pendingDeleteBibleEntryId = null },
+                        title = { Text("Delete archive entry?") },
+                        text = { Text("“${deletingEntry?.title ?: "This entry"}” will be removed from the ${selectedBibleCategory.lowercase()} archive. This cannot be undone.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                updateBibleEntries(selectedBibleCategory) { list -> list.filterNot { it.id == pendingDeleteBibleEntryId } }
+                                pendingDeleteBibleEntryId = null
+                            }) { Text("Delete entry", color = Color(0xFFE39AAB)) }
+                        },
+                        dismissButton = { TextButton(onClick = { pendingDeleteBibleEntryId = null }) { Text("Keep entry") } }
                     )
                 }
                 if (showBibleEntryDialog) {
