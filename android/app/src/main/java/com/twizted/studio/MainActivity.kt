@@ -162,6 +162,8 @@ class MainActivity : ComponentActivity() {
                 var draftBibleTitle by remember { mutableStateOf("") }
                 var draftBibleDetails by remember { mutableStateOf("") }
                 var showProjectDetails by remember { mutableStateOf(false) }
+                var showRecoveryDialog by remember { mutableStateOf(false) }
+                var recoveryChoices by remember { mutableStateOf<List<File>>(emptyList()) }
                 var editingProjectId by remember { mutableStateOf<String?>(null) }
                 var draftAuthor by remember { mutableStateOf("") }
                 var draftSeries by remember { mutableStateOf("") }
@@ -294,8 +296,23 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(projects) {
                     saved = false
-                    delay(350)
-                    prefs.edit().putString("projects_json", encodeProjects(projects)).apply()
+                    delay(650)
+                    val nextJson = encodeProjects(projects)
+                    withContext(Dispatchers.IO) {
+                        val previousJson = prefs.getString("projects_json", null)
+                        if (!previousJson.isNullOrBlank() && previousJson != nextJson) {
+                            runCatching {
+                                val snapshotDirectory = File(filesDir, "recovery")
+                                if (!snapshotDirectory.exists()) snapshotDirectory.mkdirs()
+                                val snapshot = File(snapshotDirectory, "snapshot-${System.currentTimeMillis()}.json")
+                                snapshot.writeText(previousJson, Charsets.UTF_8)
+                                snapshotDirectory.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }
+                                    ?.sortedByDescending { it.lastModified() }
+                                    ?.drop(10)?.forEach { it.delete() }
+                            }
+                        }
+                    }
+                    prefs.edit().putString("projects_json", nextJson).apply()
                     saved = true
                 }
 
@@ -342,6 +359,12 @@ class MainActivity : ComponentActivity() {
                                 OutlinedButton(onClick = { backupExportLauncher.launch("TwiztedStudio-Backup.json") }, modifier = Modifier.weight(1f)) { Text("Export backup") }
                                 OutlinedButton(onClick = { backupImportLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.weight(1f)) { Text("Import backup") }
                             }
+                            OutlinedButton(onClick = {
+                                recoveryChoices = File(filesDir, "recovery").listFiles()
+                                    ?.filter { it.isFile && it.name.endsWith(".json") }
+                                    ?.sortedByDescending { it.lastModified() } ?: emptyList()
+                                showRecoveryDialog = true
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Project recovery • ${recoveryChoices.size} snapshots") }
                             Spacer(Modifier.height(8.dp))
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 projects.forEach { item ->
@@ -632,6 +655,40 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(8.dp))
                 }
 
+                if (showRecoveryDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showRecoveryDialog = false },
+                        title = { Text("Project recovery") },
+                        text = {
+                            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                                Text("Automatic snapshots preserve earlier saved versions as you work. The newest 10 are kept on this device.", color = Muted, fontSize = 12.sp)
+                                Spacer(Modifier.height(10.dp))
+                                if (recoveryChoices.isEmpty()) Text("No recovery snapshots yet. Make a change and allow it to save.", color = Muted)
+                                recoveryChoices.forEach { snapshot ->
+                                    TextButton(onClick = {
+                                        runCatching {
+                                            val raw = snapshot.readText(Charsets.UTF_8)
+                                            val restored = decodeProjects(raw, prefs)
+                                            require(restored.isNotEmpty()) { "Snapshot contains no projects" }
+                                            projects = restored
+                                            selectedProjectId = restored.first().id
+                                            selectedChapterId = restored.first().chapters.firstOrNull()?.id.orEmpty()
+                                            activeTab = "Library"
+                                            ioMessage = "Recovered project version from ${java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(snapshot.lastModified()))}."
+                                        }.onFailure { ioMessage = "Recovery failed: ${it.localizedMessage ?: "invalid snapshot"}" }
+                                        showRecoveryDialog = false
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth()) {
+                                            Text(java.text.SimpleDateFormat("MMM d, yyyy • HH:mm", java.util.Locale.getDefault()).format(java.util.Date(snapshot.lastModified())), color = Paper)
+                                            Text("${snapshot.length() / 1024} KB • Tap to restore", color = Muted, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showRecoveryDialog = false }) { Text("Close") } }
+                    )
+                }
                 if (showProjectDetails) {
                     AlertDialog(onDismissRequest = { showProjectDetails = false },
                         title = { Text("Book details") },
