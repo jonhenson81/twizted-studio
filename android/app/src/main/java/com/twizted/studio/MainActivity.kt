@@ -1091,6 +1091,13 @@ class MainActivity : ComponentActivity() {
                             )
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 val allEntries = bibleEntries(selectedBibleCategory)
+                                val categoryWordCount = allEntries.sumOf { entry ->
+                                    entry.details.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+                                }
+                                Text(
+                                    "${allEntries.size} entries  ·  $categoryWordCount reference words",
+                                    color = Muted, fontSize = 10.sp
+                                )
                                 val query = bibleSearchQuery.trim()
                                 val entries = allEntries.filter { query.isBlank() ||
                                     it.title.contains(query, ignoreCase = true) || it.details.contains(query, ignoreCase = true) }
@@ -1106,7 +1113,11 @@ class MainActivity : ComponentActivity() {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text("✧", color = AccentGlow, fontSize = 16.sp)
                                                 Spacer(Modifier.width(7.dp))
-                                                Text(entry.title, color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                                Text(entry.title, color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                                if (entry.details.isNotBlank()) {
+                                                    val entryWordCount = entry.details.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+                                                    Text("$entryWordCount words", color = Muted, fontSize = 10.sp)
+                                                }
                                             }
                                             if (entry.details.isNotBlank()) {
                                                 Spacer(Modifier.height(5.dp))
