@@ -1,6 +1,7 @@
 package com.twizted.studio
 
 import android.os.Bundle
+import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.ComponentActivity
@@ -225,6 +226,10 @@ class MainActivity : ComponentActivity() {
                                 runCatching {
                                     val modelDirectory = File(filesDir, "models")
                                     if (!modelDirectory.exists() && !modelDirectory.mkdirs()) error("Could not create the model folder")
+                                    val displayName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                                    } ?: "selected-model"
+                                    require(displayName.endsWith(".gguf", ignoreCase = true)) { "Choose a GGUF model file." }
                                     val destination = File(modelDirectory, "active-model.gguf")
                                     contentResolver.openInputStream(uri)?.use { input ->
                                         FileOutputStream(destination).use { output -> input.copyTo(output) }
