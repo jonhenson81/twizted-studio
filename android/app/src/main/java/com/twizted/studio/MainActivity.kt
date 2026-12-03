@@ -437,6 +437,17 @@ class MainActivity : ComponentActivity() {
                             Text("On-device writing assistance. Import a GGUF model to begin.", color = Muted, fontSize = 11.sp)
                             OutlinedButton(onClick = { modelImportLauncher.launch(arrayOf("application/octet-stream", "*/*")) }, enabled = !aiBusy) { Text("Import GGUF model") }
                             Text(if (modelPath.isBlank()) "No model selected" else File(modelPath).name, color = Muted, fontSize = 11.sp)
+                            Text("QUICK WRITING ACTIONS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    "Continue" to "Continue the current chapter naturally from the final paragraph. Preserve established voice, continuity, point of view, and pacing. Do not recap.",
+                                    "Expand" to "Expand the selected passage with meaningful sensory detail, action, character thought, and atmosphere. Preserve all established facts and avoid padding.",
+                                    "Rewrite" to "Rewrite the current passage for clarity, flow, stronger prose, and natural rhythm while preserving its meaning, events, and voice.",
+                                    "Dialogue" to "Strengthen the dialogue. Give each speaker a distinct voice, use subtext, natural interruptions, and purposeful action beats. Avoid exposition dumps."
+                                ).forEach { (label, prompt) ->
+                                    FilterChip(selected = false, onClick = { aiPrompt = prompt }, label = { Text(label) })
+                                }
+                            }
                             OutlinedTextField(value = aiPrompt, onValueChange = { aiPrompt = it }, label = { Text("Writing prompt") }, minLines = 4, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                             Button(onClick = {
                                 if (modelPath.isBlank()) ioMessage = "Import a GGUF model first."
