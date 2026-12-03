@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
                 var aiResult by remember { mutableStateOf("") }
                 var aiBusy by remember { mutableStateOf(false) }
                 var pendingBookExport by remember { mutableStateOf<String?>(null) }
-                var pendingBookPdf by remember { mutableStateOf<String?>(null) }
+                var pendingBookPdf by remember { mutableStateOf<Pair<String, String>?>(null) }
                 var pendingBookEpub by remember { mutableStateOf<ProjectData?>(null) }
                 val coroutineScope = rememberCoroutineScope()
                 var showNewProject by remember { mutableStateOf(false) }
@@ -285,8 +285,8 @@ class MainActivity : ComponentActivity() {
                 val bookPdfExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
                     if (uri != null) {
                         runCatching {
-                            val content = pendingBookPdf ?: error("No book content was prepared")
-                            contentResolver.openOutputStream(uri)?.use { output -> writeBookPdf(output, project.title, content) }
+                            val pending = pendingBookPdf ?: error("No book content was prepared")
+                            contentResolver.openOutputStream(uri)?.use { output -> writeBookPdf(output, pending.first, pending.second) }
                                 ?: error("Could not open the PDF destination")
                         }.onSuccess { ioMessage = "Print-ready book PDF exported successfully." }
                             .onFailure { ioMessage = "PDF export failed: ${it.localizedMessage ?: "unknown error"}" }
@@ -516,7 +516,7 @@ class MainActivity : ComponentActivity() {
                                         }) { Text("Export EPUB") }
                                         TextButton(onClick = {
                                             val edited = activeWritingView == "Edited"
-                                            pendingBookPdf = buildString {
+                                            pendingBookPdf = project.title to buildString {
                                                 appendLine(project.title)
                                                 if (project.author.isNotBlank()) appendLine("by ${project.author}")
                                                 appendLine()
@@ -631,6 +631,7 @@ class MainActivity : ComponentActivity() {
                                         if (project.genre.isNotBlank()) append("Genre: ").append(project.genre).append(". ")
                                         if (project.series.isNotBlank()) append("Series: ").append(project.series).append(". ")
                                         if (project.synopsis.isNotBlank()) appendLine("Book synopsis: " + project.synopsis.take(500))
+                                        if (project.notes.isNotBlank()) appendLine("Project notes: " + project.notes.take(600))
                                         append("Chapter: ").append(chapter?.title ?: "Not selected").appendLine()
                                         val references = (project.characterEntries + project.locationEntries + project.loreEntries + project.researchEntries).take(8)
                                         if (references.isNotEmpty()) {
@@ -975,9 +976,9 @@ private fun writeBookEpub(output: java.io.OutputStream, book: ProjectData, edite
             append("<section epub:type=\"titlepage\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><h1>${xmlEscape(book.title)}</h1>")
             if (book.author.isNotBlank()) append("<p class=\"author\">by ${xmlEscape(book.author)}</p>")
             append("</section>")
-            if (book.dedication.isNotBlank()) append("<section><h2>Dedication</h2><p>${xmlEscape(book.dedication).replace("\\n", "<br/>")}</p></section>")
-            if (book.copyright.isNotBlank()) append("<section><h2>Copyright</h2><p>${xmlEscape(book.copyright).replace("\\n", "<br/>")}</p></section>")
-            if (book.acknowledgements.isNotBlank()) append("<section><h2>Acknowledgements</h2><p>${xmlEscape(book.acknowledgements).replace("\\n", "<br/>")}</p></section>")
+            if (book.dedication.isNotBlank()) append("<section><h2>Dedication</h2><p>${xmlEscape(book.dedication).replace("\n", "<br/>")}</p></section>")
+            if (book.copyright.isNotBlank()) append("<section><h2>Copyright</h2><p>${xmlEscape(book.copyright).replace("\n", "<br/>")}</p></section>")
+            if (book.acknowledgements.isNotBlank()) append("<section><h2>Acknowledgements</h2><p>${xmlEscape(book.acknowledgements).replace("\n", "<br/>")}</p></section>")
         }
         add("OEBPS/front-matter.xhtml", """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>${xmlEscape(book.title)}</title><link rel="stylesheet" href="style.css" type="text/css"/></head><body>$frontMatter</body></html>""")
@@ -986,7 +987,7 @@ private fun writeBookEpub(output: java.io.OutputStream, book: ProjectData, edite
             val body = if (edited) chapter.editedBody else chapter.body
             val paragraphs = body.split(Regex("\\r?\\n\\s*\\r?\\n"))
                 .filter { it.isNotBlank() }
-                .joinToString("\\n") { paragraph -> "<p>" + xmlEscape(paragraph.trim()).replace("\\n", "<br/>") + "</p>" }
+                .joinToString("\n") { paragraph -> "<p>" + xmlEscape(paragraph.trim()).replace("\n", "<br/>") + "</p>" }
             add("OEBPS/$fileName", """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head><title>${xmlEscape(chapter.title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
