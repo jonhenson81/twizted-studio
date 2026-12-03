@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 private val Ink = Color(0xFF101019)
 private val Panel = Color(0xFF1B1B29)
@@ -126,6 +128,7 @@ class MainActivity : ComponentActivity() {
     companion object { init { System.loadLibrary("twizted_llama") } }
     external fun nativeEngineVersion(): String
     external fun nativeGenerate(modelPath: String, prompt: String, maxTokens: Int, threads: Int): String
+    external fun nativeReleaseModel()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -230,10 +233,14 @@ class MainActivity : ComponentActivity() {
                                         if (cursor.moveToFirst()) cursor.getString(0) else null
                                     } ?: "selected-model"
                                     require(displayName.endsWith(".gguf", ignoreCase = true)) { "Choose a GGUF model file." }
-                                    val destination = File(modelDirectory, "active-model.gguf")
+                                    val incoming = File(modelDirectory, "incoming-model.gguf")
                                     contentResolver.openInputStream(uri)?.use { input ->
-                                        FileOutputStream(destination).use { output -> input.copyTo(output) }
+                                        FileOutputStream(incoming).use { output -> input.copyTo(output) }
                                     } ?: error("Could not open the selected model")
+                                    require(incoming.length() > 0L) { "The selected model file is empty." }
+                                    nativeReleaseModel()
+                                    val destination = File(modelDirectory, "active-model.gguf")
+                                    Files.move(incoming.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
                                     destination.absolutePath
                                 }
                             }
