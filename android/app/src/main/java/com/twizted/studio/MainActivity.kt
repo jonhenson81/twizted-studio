@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity() {
                                     Text("Add a chapter to begin writing.", color = Muted)
                                 }
                             } else {
-                                OutlinedTextField(value = chapter.title, onValueChange = { v -> updateChapter { it.copy(title = v) },
+                                OutlinedTextField(value = chapter.title, onValueChange = { v -> updateChapter { it.copy(title = v) } },
                                     label = { Text("CHAPTER TITLE") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                                 Spacer(Modifier.height(8.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -194,7 +194,7 @@ class MainActivity : ComponentActivity() {
                                     Text("${wordCount(chapter.body)} words", color = Muted, fontSize = 11.sp)
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                OutlinedTextField(value = chapter.body, onValueChange = { v -> updateChapter { it.copy(body = v) },
+                                OutlinedTextField(value = chapter.body, onValueChange = { v -> updateChapter { it.copy(body = v) } },
                                     placeholder = { Text("Your story begins here…", color = Muted) },
                                     modifier = Modifier.fillMaxWidth().weight(1f), colors = fieldColors(),
                                     textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 16.sp, lineHeight = 26.sp))
