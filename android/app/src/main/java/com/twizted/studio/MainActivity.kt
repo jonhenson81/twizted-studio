@@ -185,6 +185,9 @@ class MainActivity : ComponentActivity() {
                 var projects by remember { mutableStateOf(decodeProjects(prefs.getString("projects_json", null), prefs)) }
                 var selectedProjectId by remember { mutableStateOf(projects.first().id) }
                 var selectedChapterId by remember { mutableStateOf(projects.first().chapters.firstOrNull()?.id.orEmpty()) }
+                var chapterMenuExpanded by remember { mutableStateOf(false) }
+                var pendingDeleteProjectId by remember { mutableStateOf<String?>(null) }
+                var pendingDeleteChapterId by remember { mutableStateOf<String?>(null) }
                 var activeTab by remember { mutableStateOf("Library") }
                 var activeWritingView by remember { mutableStateOf("Manuscript") }
                 var saved by remember { mutableStateOf(true) }
@@ -472,11 +475,7 @@ class MainActivity : ComponentActivity() {
                                                     activeTab = "Write"
                                                 }) { Text("Open book") }
                                                 if (projects.size > 1) TextButton(onClick = {
-                                                    projects = projects.filterNot { it.id == item.id }
-                                                    if (selectedProjectId == item.id) {
-                                                        selectedProjectId = projects.first().id
-                                                        selectedChapterId = projects.first().chapters.firstOrNull()?.id.orEmpty()
-                                                    }
+                                                    pendingDeleteProjectId = item.id
                                                 }) { Text("Delete", color = Color(0xFFE39AAB)) }
                                             }
                                         }
@@ -493,10 +492,39 @@ class MainActivity : ComponentActivity() {
                                 Spacer(Modifier.weight(1f))
                                 TextButton(onClick = { draftName = ""; showNewChapter = true }) { Text("+ Add chapter") }
                             }
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                project.chapters.forEachIndexed { index, item ->
-                                    FilterChip(selected = item.id == selectedChapterId, onClick = { selectedChapterId = item.id },
-                                        label = { Text("${index + 1}. ${item.title}", maxLines = 1) })
+                            Box(Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = { chapterMenuExpanded = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    val currentIndex = project.chapters.indexOfFirst { it.id == selectedChapterId }
+                                    Text(
+                                        if (chapter != null) "Chapter ${currentIndex + 1} of ${project.chapters.size}  •  ${chapter.title}"
+                                        else "Choose a chapter",
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1
+                                    )
+                                    Text("Change")
+                                }
+                                DropdownMenu(
+                                    expanded = chapterMenuExpanded,
+                                    onDismissRequest = { chapterMenuExpanded = false },
+                                    modifier = Modifier.heightIn(max = 360.dp)
+                                ) {
+                                    project.chapters.forEachIndexed { index, item ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("${index + 1}. ${item.title}", maxLines = 1)
+                                                    Text("${wordCount(item.body)} manuscript words", color = Muted, fontSize = 10.sp)
+                                                }
+                                            },
+                                            onClick = {
+                                                selectedChapterId = item.id
+                                                chapterMenuExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                             val manuscriptWords = project.chapters.sumOf { wordCount(it.body) }
@@ -682,9 +710,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }, enabled = chapterIndex >= 0 && chapterIndex < project.chapters.lastIndex) { Text("Move down") }
                                     if (project.chapters.size > 1) TextButton(onClick = {
-                                        val remaining = project.chapters.filterNot { it.id == chapter.id }
-                                        updateProject { it.copy(chapters = remaining) }
-                                        selectedChapterId = remaining.first().id
+                                        pendingDeleteChapterId = chapter.id
                                     }) { Text("Delete", color = Color(0xFFE39AAB)) }
                                 }
                             }
@@ -1003,6 +1029,47 @@ class MainActivity : ComponentActivity() {
                             showNewChapter = false
                         }) { Text("Add") } },
                         dismissButton = { TextButton(onClick = { showNewChapter = false }) { Text("Cancel") } })
+                }
+                if (pendingDeleteProjectId != null) {
+                    val deletingProject = projects.firstOrNull { it.id == pendingDeleteProjectId }
+                    AlertDialog(
+                        onDismissRequest = { pendingDeleteProjectId = null },
+                        title = { Text("Delete book project?") },
+                        text = { Text("“${deletingProject?.title ?: "This book"}” and all of its chapters and notes will be removed from this device. This cannot be undone. Export a backup first if you may need it later.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val remaining = projects.filterNot { it.id == pendingDeleteProjectId }
+                                if (remaining.isNotEmpty()) {
+                                    projects = remaining
+                                    if (selectedProjectId == pendingDeleteProjectId) {
+                                        selectedProjectId = remaining.first().id
+                                        selectedChapterId = remaining.first().chapters.firstOrNull()?.id.orEmpty()
+                                    }
+                                }
+                                pendingDeleteProjectId = null
+                            }) { Text("Delete book", color = Color(0xFFE39AAB)) }
+                        },
+                        dismissButton = { TextButton(onClick = { pendingDeleteProjectId = null }) { Text("Cancel") } }
+                    )
+                }
+                if (pendingDeleteChapterId != null) {
+                    val deletingChapter = project.chapters.firstOrNull { it.id == pendingDeleteChapterId }
+                    AlertDialog(
+                        onDismissRequest = { pendingDeleteChapterId = null },
+                        title = { Text("Delete chapter?") },
+                        text = { Text("“${deletingChapter?.title ?: "This chapter"}” and its saved versions will be removed from this book. This cannot be undone.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val remaining = project.chapters.filterNot { it.id == pendingDeleteChapterId }
+                                if (remaining.isNotEmpty()) {
+                                    updateProject { it.copy(chapters = remaining) }
+                                    selectedChapterId = remaining.first().id
+                                }
+                                pendingDeleteChapterId = null
+                            }) { Text("Delete chapter", color = Color(0xFFE39AAB)) }
+                        },
+                        dismissButton = { TextButton(onClick = { pendingDeleteChapterId = null }) { Text("Cancel") } }
+                    )
                 }
                 if (showBibleEntryDialog) {
                     AlertDialog(onDismissRequest = { showBibleEntryDialog = false },
