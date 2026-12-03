@@ -423,12 +423,33 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth().weight(1f), colors = fieldColors(),
                                         textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 16.sp, lineHeight = 26.sp))
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    val chapterIndex = project.chapters.indexOfFirst { it.id == chapter.id }
+                                    Text("CHAPTER ${chapterIndex + 1} OF ${project.chapters.size}", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(onClick = {
+                                        if (chapterIndex > 0) {
+                                            val reordered = project.chapters.toMutableList()
+                                            val previous = reordered[chapterIndex - 1]
+                                            reordered[chapterIndex - 1] = reordered[chapterIndex]
+                                            reordered[chapterIndex] = previous
+                                            updateProject { it.copy(chapters = reordered) }
+                                        }
+                                    }, enabled = chapterIndex > 0) { Text("Move up") }
+                                    TextButton(onClick = {
+                                        if (chapterIndex >= 0 && chapterIndex < project.chapters.lastIndex) {
+                                            val reordered = project.chapters.toMutableList()
+                                            val next = reordered[chapterIndex + 1]
+                                            reordered[chapterIndex + 1] = reordered[chapterIndex]
+                                            reordered[chapterIndex] = next
+                                            updateProject { it.copy(chapters = reordered) }
+                                        }
+                                    }, enabled = chapterIndex >= 0 && chapterIndex < project.chapters.lastIndex) { Text("Move down") }
                                     if (project.chapters.size > 1) TextButton(onClick = {
                                         val remaining = project.chapters.filterNot { it.id == chapter.id }
                                         updateProject { it.copy(chapters = remaining) }
                                         selectedChapterId = remaining.first().id
-                                    }) { Text("Delete chapter", color = Color(0xFFE39AAB)) }
+                                    }) { Text("Delete", color = Color(0xFFE39AAB)) }
                                 }
                             }
                         }
