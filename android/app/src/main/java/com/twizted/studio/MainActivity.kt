@@ -30,7 +30,7 @@ private val Purple = Color(0xFFB69CFF)
 private val Muted = Color(0xFFAAA8BC)
 private val Paper = Color(0xFFF0EDF8)
 
-private data class ChapterData(val id: String, val title: String, val body: String = "")
+private data class ChapterData(val id: String, val title: String, val body: String = "", val editedBody: String = "")
 private data class BibleEntry(val id: String, val title: String, val details: String)
 private data class ProjectData(
     val id: String,
@@ -72,7 +72,7 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
             val chaptersJson = p.optJSONArray("chapters") ?: JSONArray()
             val chapters = (0 until chaptersJson.length()).map { j ->
                 val c = chaptersJson.getJSONObject(j)
-                ChapterData(c.optString("id"), c.optString("title", "Untitled chapter"), c.optString("body"))
+                ChapterData(c.optString("id"), c.optString("title", "Untitled chapter"), c.optString("body"), c.optString("editedBody"))
             }
             fun readEntries(key: String, legacy: String): List<BibleEntry> {
                 val stored = p.optJSONArray(key)
@@ -99,7 +99,7 @@ private fun encodeProjects(projects: List<ProjectData>): String {
     val array = JSONArray()
     projects.forEach { p ->
         val chapters = JSONArray()
-        p.chapters.forEach { c -> chapters.put(JSONObject().put("id", c.id).put("title", c.title).put("body", c.body)) }
+        p.chapters.forEach { c -> chapters.put(JSONObject().put("id", c.id).put("title", c.title).put("body", c.body).put("editedBody", c.editedBody)) }
         fun entriesJson(entries: List<BibleEntry>): JSONArray {
             val result = JSONArray()
             entries.forEach { entry -> result.put(JSONObject().put("id", entry.id).put("title", entry.title).put("details", entry.details)) }
@@ -130,6 +130,7 @@ class MainActivity : ComponentActivity() {
                 var selectedProjectId by remember { mutableStateOf(projects.first().id) }
                 var selectedChapterId by remember { mutableStateOf(projects.first().chapters.firstOrNull()?.id.orEmpty()) }
                 var activeTab by remember { mutableStateOf("Library") }
+                var activeWritingView by remember { mutableStateOf("Manuscript") }
                 var saved by remember { mutableStateOf(true) }
                 var showNewProject by remember { mutableStateOf(false) }
                 var showNewChapter by remember { mutableStateOf(false) }
