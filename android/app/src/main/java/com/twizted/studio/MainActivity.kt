@@ -176,7 +176,7 @@ class MainActivity : ComponentActivity() {
                 var aiBusy by remember { mutableStateOf(false) }
                 var pendingBookExport by remember { mutableStateOf<String?>(null) }
                 var pendingBookPdf by remember { mutableStateOf<Pair<ProjectData, Boolean>?>(null) }
-                var pendingBookEpub by remember { mutableStateOf<ProjectData?>(null) }
+                var pendingBookEpub by remember { mutableStateOf<Pair<ProjectData, Boolean>?>(null) }
                 val coroutineScope = rememberCoroutineScope()
                 var showNewProject by remember { mutableStateOf(false) }
                 var showNewChapter by remember { mutableStateOf(false) }
@@ -274,8 +274,8 @@ class MainActivity : ComponentActivity() {
                 val bookEpubExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/epub+zip")) { uri ->
                     if (uri != null) {
                         runCatching {
-                            val book = pendingBookEpub ?: error("No book was prepared")
-                            contentResolver.openOutputStream(uri)?.use { output -> writeBookEpub(output, book, activeWritingView == "Edited") }
+                            val pending = pendingBookEpub ?: error("No book was prepared")
+                            contentResolver.openOutputStream(uri)?.use { output -> writeBookEpub(output, pending.first, pending.second) }
                                 ?: error("Could not open the EPUB destination")
                         }.onSuccess { ioMessage = "EPUB book exported successfully." }
                             .onFailure { ioMessage = "EPUB export failed: ${it.localizedMessage ?: "unknown error"}" }
@@ -510,7 +510,7 @@ class MainActivity : ComponentActivity() {
                                             manuscriptExportLauncher.launch("$safeName-${activeWritingView.lowercase()}.txt")
                                         }) { Text("Export chapter") }
                                         TextButton(onClick = {
-                                            pendingBookEpub = project
+                                            pendingBookEpub = project to (activeWritingView == "Edited")
                                             val safeEpubName = project.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
                                             bookEpubExportLauncher.launch("$safeEpubName-${if (activeWritingView == "Edited") "edited" else "manuscript"}.epub")
                                         }) { Text("Export EPUB") }
