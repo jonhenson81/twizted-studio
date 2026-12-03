@@ -158,7 +158,13 @@ class MainActivity : ComponentActivity() {
                                                     selectedChapterId = item.chapters.firstOrNull()?.id.orEmpty()
                                                     activeTab = "Write"
                                                 }) { Text("Open book") }
-                                                if (projects.size > 1) TextButton(onClick = {\n                                                    projects = projects.filterNot { it.id == item.id }\n                                                    if (selectedProjectId == item.id) {\n                                                        selectedProjectId = projects.first().id\n                                                        selectedChapterId = projects.first().chapters.firstOrNull()?.id.orEmpty()\n                                                    }\n                                                }) { Text("Delete", color = Color(0xFFE39AAB)) }
+                                                if (projects.size > 1) TextButton(onClick = {
+                                                    projects = projects.filterNot { it.id == item.id }
+                                                    if (selectedProjectId == item.id) {
+                                                        selectedProjectId = projects.first().id
+                                                        selectedChapterId = projects.first().chapters.firstOrNull()?.id.orEmpty()
+                                                    }
+                                                }) { Text("Delete", color = Color(0xFFE39AAB)) }
                                             }
                                         }
                                     }
