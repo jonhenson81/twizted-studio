@@ -190,6 +190,9 @@ class MainActivity : ComponentActivity() {
                 var showRecoveryDialog by remember { mutableStateOf(false) }
                 var recoveryChoices by remember { mutableStateOf<List<File>>(emptyList()) }
                 var showRevisionDialog by remember { mutableStateOf(false) }
+                var showFindReplace by remember { mutableStateOf(false) }
+                var findText by remember { mutableStateOf("") }
+                var replaceText by remember { mutableStateOf("") }
                 var revisionChoices by remember { mutableStateOf<List<ChapterRevision>>(emptyList()) }
                 var editingProjectId by remember { mutableStateOf<String?>(null) }
                 var draftAuthor by remember { mutableStateOf("") }
@@ -485,6 +488,45 @@ class MainActivity : ComponentActivity() {
                                     Text(activeWritingView.uppercase(), color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.weight(1f))
                                     Text("${wordCount(displayedText)} words", color = Muted, fontSize = 11.sp)
+                                    if (activeWritingView != "Preview") {
+                                        TextButton(onClick = { showFindReplace = !showFindReplace }) {
+                                            Text(if (showFindReplace) "Close find" else "Find / Replace")
+                                        }
+                                    }
+                                }
+                                if (showFindReplace && activeWritingView != "Preview") {
+                                    Column(
+                                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        OutlinedTextField(value = findText, onValueChange = { findText = it },
+                                            label = { Text("Find in this chapter") }, singleLine = true,
+                                            modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                                        OutlinedTextField(value = replaceText, onValueChange = { replaceText = it },
+                                            label = { Text("Replace with") }, singleLine = true,
+                                            modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            val matches = if (findText.isBlank()) 0 else Regex(Regex.escape(findText), RegexOption.IGNORE_CASE).findAll(displayedText).count()
+                                            Text("$matches matches", color = Muted, fontSize = 11.sp)
+                                            Spacer(Modifier.weight(1f))
+                                            TextButton(onClick = {
+                                                if (findText.isBlank()) {
+                                                    ioMessage = "Enter text to find."
+                                                } else {
+                                                    val pattern = Regex(Regex.escape(findText), RegexOption.IGNORE_CASE)
+                                                    val count = pattern.findAll(displayedText).count()
+                                                    if (count == 0) {
+                                                        ioMessage = "No matches found in this chapter."
+                                                    } else {
+                                                        val updated = pattern.replace(displayedText) { replaceText }
+                                                        if (activeWritingView == "Edited") updateChapter { it.copy(editedBody = updated) }
+                                                        else updateChapter { it.copy(body = updated) }
+                                                        ioMessage = "Replaced $count occurrence${if (count == 1) "" else "s"} in this chapter."
+                                                    }
+                                                }
+                                            }) { Text("Replace all") }
+                                        }
+                                    }
                                 }
                                 if (activeWritingView != "Preview") {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
