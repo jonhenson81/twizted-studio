@@ -514,6 +514,22 @@ class MainActivity : ComponentActivity() {
                                                     ioMessage = "Enter text to find."
                                                 } else {
                                                     val pattern = Regex(Regex.escape(findText), RegexOption.IGNORE_CASE)
+                                                    val match = pattern.find(displayedText)
+                                                    if (match == null) {
+                                                        ioMessage = "No matches found in this chapter."
+                                                    } else {
+                                                        val updated = displayedText.replaceRange(match.range, replaceText)
+                                                        if (activeWritingView == "Edited") updateChapter { it.copy(editedBody = updated) }
+                                                        else updateChapter { it.copy(body = updated) }
+                                                        ioMessage = "Replaced the first matching occurrence."
+                                                    }
+                                                }
+                                            }) { Text("Replace first") }
+                                            TextButton(onClick = {
+                                                if (findText.isBlank()) {
+                                                    ioMessage = "Enter text to find."
+                                                } else {
+                                                    val pattern = Regex(Regex.escape(findText), RegexOption.IGNORE_CASE)
                                                     val count = pattern.findAll(displayedText).count()
                                                     if (count == 0) {
                                                         ioMessage = "No matches found in this chapter."
