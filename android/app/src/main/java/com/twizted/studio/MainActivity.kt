@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -157,7 +158,7 @@ class MainActivity : ComponentActivity() {
                                                     selectedChapterId = item.chapters.firstOrNull()?.id.orEmpty()
                                                     activeTab = "Write"
                                                 }) { Text("Open book") }
-                                                if (projects.size > 1) TextButton(onClick = { projects = projects.filterNot { it.id == item.id } }) { Text("Delete", color = Color(0xFFE39AAB)) }
+                                                if (projects.size > 1) TextButton(onClick = {\n                                                    projects = projects.filterNot { it.id == item.id }\n                                                    if (selectedProjectId == item.id) {\n                                                        selectedProjectId = projects.first().id\n                                                        selectedChapterId = projects.first().chapters.firstOrNull()?.id.orEmpty()\n                                                    }\n                                                }) { Text("Delete", color = Color(0xFFE39AAB)) }
                                             }
                                         }
                                     }
@@ -173,7 +174,7 @@ class MainActivity : ComponentActivity() {
                                 Spacer(Modifier.weight(1f))
                                 TextButton(onClick = { draftName = ""; showNewChapter = true }) { Text("+ Add chapter") }
                             }
-                            Row(Modifier.fillMaxWidth().heightIn(max = 105.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 project.chapters.forEachIndexed { index, item ->
                                     FilterChip(selected = item.id == selectedChapterId, onClick = { selectedChapterId = item.id },
                                         label = { Text("${index + 1}. ${item.title}", maxLines = 1) })
