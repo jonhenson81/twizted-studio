@@ -585,14 +585,25 @@ class MainActivity : ComponentActivity() {
                                 OutlinedTextField(value = chapter.title, onValueChange = { v -> updateChapter { it.copy(title = v) } },
                                     label = { Text("CHAPTER TITLE") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                                 Spacer(Modifier.height(8.dp))
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("Manuscript", "Edited", "Preview").forEach { view ->
-                                        FilterChip(selected = activeWritingView == view, onClick = { activeWritingView = view }, label = { Text(view) })
+                                Surface(
+                                    color = Color(0xFF171326),
+                                    shape = RoundedCornerShape(15.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        listOf("Manuscript", "Edited", "Preview").forEach { view ->
+                                            FilterChip(
+                                                selected = activeWritingView == view,
+                                                onClick = { activeWritingView = view },
+                                                label = { Text(view) }
+                                            )
+                                        }
                                     }
                                 }
                                 val displayedText = if (activeWritingView == "Edited") chapter.editedBody else chapter.body
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(activeWritingView.uppercase(), color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("✦  ${activeWritingView.uppercase()}", color = Starlight, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
                                     Spacer(Modifier.weight(1f))
                                     Text("${wordCount(displayedText)} words", color = Muted, fontSize = 11.sp)
                                     if (activeWritingView != "Preview") {
@@ -737,8 +748,14 @@ class MainActivity : ComponentActivity() {
                                         if (activeWritingView == "Edited") updateChapter { it.copy(editedBody = v) }
                                         else updateChapter { it.copy(body = v) }
                                     }, placeholder = { Text(if (activeWritingView == "Edited") "Your edited version…" else "Your story begins here…", color = Muted) },
-                                        modifier = Modifier.fillMaxWidth().weight(1f), colors = fieldColors(),
-                                        textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 16.sp, lineHeight = 26.sp))
+                                        modifier = Modifier.fillMaxWidth(if (wideLayout) 0.82f else 1f)
+                                        .weight(1f).align(Alignment.CenterHorizontally),
+                                    colors = fieldColors(),
+                                    textStyle = LocalTextStyle.current.copy(
+                                        color = Paper,
+                                        fontSize = if (wideLayout) 17.sp else 16.sp,
+                                        lineHeight = if (wideLayout) 29.sp else 26.sp
+                                    ))
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     val chapterIndex = project.chapters.indexOfFirst { it.id == chapter.id }
@@ -1210,9 +1227,10 @@ private fun wordCount(text: String): Int = text.trim().split(Regex("\\s+")).coun
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Purple, unfocusedBorderColor = Color(0xFF454154),
-    focusedLabelColor = Purple, unfocusedLabelColor = Muted,
-    focusedTextColor = Paper, unfocusedTextColor = Paper, cursorColor = Purple
+    focusedBorderColor = Color(0xFFB99AFF), unfocusedBorderColor = Color(0xFF514365),
+    focusedLabelColor = Starlight, unfocusedLabelColor = Muted,
+    focusedTextColor = Paper, unfocusedTextColor = Paper, cursorColor = Starlight,
+    focusedContainerColor = Color(0xFF171326), unfocusedContainerColor = Color(0xFF13101F)
 )
 
 @Composable
