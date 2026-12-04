@@ -794,10 +794,13 @@ class MainActivity : ComponentActivity() {
                                     Spacer(Modifier.weight(1f))
                                     Text("${wordCount(displayedText)} words", color = Muted, fontSize = 11.sp)
                                     if (activeWritingView != "Preview") {
-                                        IconButton(onClick = { showFindReplace = !showFindReplace }) {
-                                            Icon(Icons.Filled.FindReplace,
-                                                contentDescription = if (showFindReplace) "Close find and replace" else "Find and replace",
-                                                tint = Purple)
+                                        TextButton(onClick = { showFindReplace = !showFindReplace },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                                            Icon(Icons.Filled.FindReplace, contentDescription = null,
+                                                tint = Purple, modifier = Modifier.size(17.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if (showFindReplace) "Close tools" else "Find & Replace",
+                                                color = Starlight, fontSize = 11.sp, maxLines = 1)
                                         }
                                     }
                                 }
