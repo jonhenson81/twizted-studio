@@ -91,6 +91,24 @@ private data class ChapterData(val id: String, val title: String, val body: Stri
 private data class BibleEntry(val id: String, val title: String, val details: String)
 private data class GlobalCharacter(val id: String, val title: String, val details: String, val createdAt: Long = System.currentTimeMillis())
 private data class LocalModelCandidate(val uri: Uri, val name: String, val sizeBytes: Long, val modifiedAt: Long)
+private fun scanLocalGgufModels(context: android.content.Context, treeUri: Uri): List<LocalModelCandidate> {
+    val root = DocumentFile.fromTreeUri(context, treeUri) ?: error("Could not open the selected folder.")
+    val found = mutableListOf<LocalModelCandidate>()
+    var visited = 0
+    fun walk(directory: DocumentFile, depth: Int) {
+        if (depth > 6 || visited >= 10000 || found.size >= 250) return
+        directory.listFiles().forEach { child ->
+            if (visited >= 10000 || found.size >= 250) return
+            visited++
+            if (child.isDirectory) walk(child, depth + 1)
+            else if (child.isFile && child.name?.endsWith(".gguf", ignoreCase = true) == true) {
+                found.add(LocalModelCandidate(child.uri, child.name ?: "Unnamed GGUF model", child.length(), child.lastModified()))
+            }
+        }
+    }
+    walk(root, 0)
+    return found.sortedWith(compareByDescending<LocalModelCandidate> { it.sizeBytes }.thenBy { it.name.lowercase() })
+}
 private data class RemoteModelCandidate(val repository: String, val description: String, val downloads: Long, val ggufFiles: List<String>, val source: String = "Hugging Face", val url: String = "")
 private data class StudioMessage(val role: String, val content: String, val createdAt: Long = System.currentTimeMillis())
 private fun decodeStudioMessages(raw: String?): List<StudioMessage> = runCatching {
@@ -628,11 +646,15 @@ class MainActivity : ComponentActivity() {
                         modelCatalogMessage = "Enter a model name or capability to search."
                     } else {
                         modelCatalogBusy = true
-                        modelCatalogMessage = "Searching Hugging Face and GitHub independently…"
+                        modelCatalogMessage = "Searching the saved device folder, Hugging Face, and GitHub independently…"
                         coroutineScope.launch {
-                            val (found, failures) = withContext(Dispatchers.IO) {
+                            val (found, failures, localScan) = withContext(Dispatchers.IO) {
                                 val found = mutableListOf<RemoteModelCandidate>()
                                 val failures = mutableListOf<String>()
+                                val localScan = if (savedModelFolderUri.isNotBlank()) {
+                                    runCatching { scanLocalGgufModels(this@MainActivity, Uri.parse(savedModelFolderUri)) }
+                                        .fold({ it to "" }, { emptyList<LocalModelCandidate>() to (it.localizedMessage ?: "saved folder unavailable") })
+                                } else emptyList<LocalModelCandidate>() to "No folder access saved yet. Use Find on device once to include a folder."
                                 val encoded = java.net.URLEncoder.encode(query, "UTF-8")
                                 runCatching {
                                     val request = okhttp3.Request.Builder()
@@ -679,18 +701,26 @@ class MainActivity : ComponentActivity() {
                                         }
                                 }.onSuccess { found.addAll(it) }
                                     .onFailure { failures.add("GitHub: ${it.localizedMessage ?: "unavailable"}") }
-                                Pair(found.distinctBy { it.source + ":" + it.repository }, failures)
+                                Triple(found.distinctBy { it.source + ":" + it.repository }, failures, localScan)
                             }
                             remoteModelResults = found
+                            localModelCandidates = localScan.first
+                            localModelSearchQuery = query
+                            modelScanMessage = if (localScan.first.isNotEmpty()) {
+                                "Found ${localScan.first.size} local GGUF file(s) in the saved folder."
+                            } else if (localScan.second.isNotBlank()) {
+                                localScan.second
+                            } else {
+                                "No local GGUF files found in the saved folder."
+                            }
                             modelCatalogMessage = buildString {
-                                if (found.isEmpty()) append("No GGUF repositories were returned.")
-                                else {
-                                    append("Found ${found.count { it.source == "Hugging Face" }} Hugging Face result(s) and ")
-                                    append("${found.count { it.source == "GitHub" }} GitHub result(s). ")
-                                    append("GitHub entries are repository leads; inspect their files and licenses before downloading.")
-                                }
-                                if (failures.isNotEmpty()) append(" Some sources could not be reached: ").append(failures.joinToString("; "))
-                                else append(" Check each model card and license before downloading.")
+                                append("Local: ${localScan.first.count { it.name.contains(query, ignoreCase = true) }} matching file(s). ")
+                                append("Hugging Face: ${found.count { it.source == "Hugging Face" }} result(s); ")
+                                append("GitHub: ${found.count { it.source == "GitHub" }} result(s). ")
+                                if (found.any { it.source == "GitHub" }) append("GitHub entries are repository leads; inspect their files and licenses. ")
+                                if (failures.isNotEmpty()) append("Online source errors: ").append(failures.joinToString("; ")).append(". ")
+                                if (localScan.second.isNotBlank()) append("Local scan: ").append(localScan.second).append(". ")
+                                append("Local files stay on-device.")
                             }
                             modelCatalogBusy = false
                         }
@@ -831,31 +861,7 @@ class MainActivity : ComponentActivity() {
                             aiBusy = true
                             modelScanMessage = "Scanning the selected folder for GGUF models…"
                             val scan = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val root = DocumentFile.fromTreeUri(this@MainActivity, treeUri)
-                                        ?: error("Could not open the selected folder.")
-                                    val found = mutableListOf<LocalModelCandidate>()
-                                    var visited = 0
-                                    fun walk(directory: DocumentFile, depth: Int) {
-                                        if (depth > 6 || visited >= 10000 || found.size >= 250) return
-                                        directory.listFiles().forEach { child ->
-                                            visited++
-                                            if (visited > 10000) return
-                                            if (child.isDirectory) {
-                                                walk(child, depth + 1)
-                                            } else if (child.isFile && child.name?.endsWith(".gguf", ignoreCase = true) == true) {
-                                                found.add(LocalModelCandidate(
-                                                    child.uri,
-                                                    child.name ?: "Unnamed GGUF model",
-                                                    child.length(),
-                                                    child.lastModified()
-                                                ))
-                                            }
-                                        }
-                                    }
-                                    walk(root, 0)
-                                    found.sortedWith(compareByDescending<LocalModelCandidate> { it.sizeBytes }.thenBy { it.name.lowercase() })
-                                }
+                                runCatching { scanLocalGgufModels(this@MainActivity, treeUri) }
                             }
                             scan.onSuccess { candidates ->
                                 localModelCandidates = candidates
@@ -1680,7 +1686,7 @@ class MainActivity : ComponentActivity() {
                                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) {
                                             Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(5.dp))
-                                            Text(if (modelCatalogBusy) "Searching…" else "Search online")
+                                            Text(if (modelCatalogBusy) "Searching…" else "Search all sources")
                                         }
                                         Text("Hugging Face · GGUF", color = Muted, fontSize = 9.sp)
                                     }
