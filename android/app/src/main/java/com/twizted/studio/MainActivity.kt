@@ -91,7 +91,7 @@ private data class ChapterData(val id: String, val title: String, val body: Stri
 private data class BibleEntry(val id: String, val title: String, val details: String)
 private data class GlobalCharacter(val id: String, val title: String, val details: String, val createdAt: Long = System.currentTimeMillis())
 private data class LocalModelCandidate(val uri: Uri, val name: String, val sizeBytes: Long, val modifiedAt: Long)
-private data class RemoteModelCandidate(val repository: String, val description: String, val downloads: Long, val ggufFiles: List<String>, val source: String = "Hugging Face")
+private data class RemoteModelCandidate(val repository: String, val description: String, val downloads: Long, val ggufFiles: List<String>, val source: String = "Hugging Face", val url: String = "")
 private data class StudioMessage(val role: String, val content: String, val createdAt: Long = System.currentTimeMillis())
 private fun decodeStudioMessages(raw: String?): List<StudioMessage> = runCatching {
     val array = JSONArray(raw ?: "[]")
@@ -432,6 +432,9 @@ class MainActivity : ComponentActivity() {
                 var remoteModelResults by remember { mutableStateOf<List<RemoteModelCandidate>>(emptyList()) }
                 var modelCatalogMessage by remember { mutableStateOf("") }
                 var modelCatalogBusy by remember { mutableStateOf(false) }
+                var directModelUrl by remember { mutableStateOf("") }
+                var directDownloadMessage by remember { mutableStateOf("") }
+                var directDownloadBusy by remember { mutableStateOf(false) }
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
                 var aiResultContext by remember { mutableStateOf("") }
@@ -624,7 +627,7 @@ class MainActivity : ComponentActivity() {
                         modelCatalogMessage = "Enter a model name or capability to search."
                     } else {
                         modelCatalogBusy = true
-                        modelCatalogMessage = "Searching Hugging Face for GGUF models…"
+                        modelCatalogMessage = "Searching Hugging Face and GitHub for GGUF models…"
                         coroutineScope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 runCatching {
@@ -639,7 +642,7 @@ class MainActivity : ComponentActivity() {
                                             if (!response.isSuccessful) error("Hugging Face returned HTTP ${response.code}")
                                             val payload = response.body?.string() ?: error("Empty model catalog response")
                                             val array = JSONArray(payload)
-                                            (0 until array.length()).mapNotNull { index ->
+                                            val huggingFace = (0 until array.length()).mapNotNull { index ->
                                                 val item = array.optJSONObject(index) ?: return@mapNotNull null
                                                 val id = item.optString("id").ifBlank { item.optString("modelId") }
                                                 if (id.isBlank()) return@mapNotNull null
@@ -649,13 +652,30 @@ class MainActivity : ComponentActivity() {
                                                     file.takeIf { it.endsWith(".gguf", ignoreCase = true) }
                                                 }
                                                 if (gguf.isEmpty()) return@mapNotNull null
-                                                RemoteModelCandidate(
-                                                    repository = id,
-                                                    description = item.optString("pipeline_tag", "GGUF model"),
-                                                    downloads = item.optLong("downloads", 0L),
-                                                    ggufFiles = gguf
-                                                )
+                                                RemoteModelCandidate(id, item.optString("pipeline_tag", "GGUF model"),
+                                                    item.optLong("downloads", 0L), gguf, "Hugging Face", "https://huggingface.co/$id")
                                             }
+                                            val githubRequest = okhttp3.Request.Builder()
+                                                .url("https://api.github.com/search/repositories?q=$encoded+GGUF&sort=stars&order=desc&per_page=20")
+                                                .header("Accept", "application/vnd.github+json")
+                                                .header("User-Agent", "TwiztedStudio")
+                                                .build()
+                                            val github = okhttp3.OkHttpClient.Builder()
+                                                .callTimeout(java.time.Duration.ofSeconds(20)).build()
+                                                .newCall(githubRequest).execute().use { gh ->
+                                                    if (!gh.isSuccessful) emptyList() else {
+                                                        val ghArray = JSONObject(gh.body?.string().orEmpty()).optJSONArray("items") ?: JSONArray()
+                                                        (0 until ghArray.length()).mapNotNull { i ->
+                                                            val item = ghArray.optJSONObject(i) ?: return@mapNotNull null
+                                                            val name = item.optString("full_name")
+                                                            if (name.isBlank()) return@mapNotNull null
+                                                            RemoteModelCandidate(name, item.optString("description", "Community GGUF repository"),
+                                                                item.optLong("stargazers_count", 0L), listOf("Open repository to inspect model files"),
+                                                                "GitHub", item.optString("html_url"))
+                                                        }
+                                                    }
+                                                }
+                                            (huggingFace + github).distinctBy { it.source + ":" + it.repository }
                                         }
                                 }
                             }
@@ -671,6 +691,81 @@ class MainActivity : ComponentActivity() {
                             }
                             modelCatalogBusy = false
                         }
+                    }
+                }
+                val downloadModelFromUrl: () -> Unit = {
+                    val rawUrl = directModelUrl.trim()
+                    coroutineScope.launch {
+                        directDownloadBusy = true
+                        directDownloadMessage = "Checking download address…"
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val parsed = Uri.parse(rawUrl)
+                                require(parsed.scheme.equals("https", true) && !parsed.host.isNullOrBlank()) {
+                                    "Use a complete HTTPS download address. Insecure HTTP links are not accepted."
+                                }
+                                require(Uri.decode(parsed.lastPathSegment.orEmpty()).endsWith(".gguf", ignoreCase = true)) {
+                                    "The address must point directly to a .gguf file, not a repository page."
+                                }
+                                val request = okhttp3.Request.Builder().url(rawUrl).header("User-Agent", "TwiztedStudio/0.1").build()
+                                val client = okhttp3.OkHttpClient.Builder()
+                                    .callTimeout(java.time.Duration.ofHours(3))
+                                    .connectTimeout(java.time.Duration.ofSeconds(30))
+                                    .readTimeout(java.time.Duration.ofMinutes(5)).build()
+                                client.newCall(request).execute().use { response ->
+                                    require(response.isSuccessful) { "Download server returned HTTP ${response.code}." }
+                                    require(response.request.url.isHttps) { "The download redirected to an insecure address; it was blocked." }
+                                    val body = response.body ?: error("The download server returned an empty response.")
+                                    require(body.contentLength() <= 32L * 1024L * 1024L * 1024L || body.contentLength() < 0L) {
+                                        "This model exceeds the 32 GB safety limit."
+                                    }
+                                    val folder = File(filesDir, "models")
+                                    if (!folder.exists() && !folder.mkdirs()) error("Could not create the model folder.")
+                                    val incoming = File(folder, "incoming-download.gguf")
+                                    try {
+                                        body.byteStream().use { input ->
+                                            FileOutputStream(incoming).use { output ->
+                                                val buffer = ByteArray(1024 * 1024)
+                                                var received = 0L
+                                                while (true) {
+                                                    val count = input.read(buffer)
+                                                    if (count < 0) break
+                                                    if (count == 0) continue
+                                                    received += count
+                                                    require(received <= 32L * 1024L * 1024L * 1024L) { "Download exceeded the 32 GB safety limit." }
+                                                    output.write(buffer, 0, count)
+                                                }
+                                                output.fd.sync()
+                                            }
+                                        }
+                                        require(incoming.length() >= 4L) { "The downloaded file is empty or incomplete." }
+                                        val magic = ByteArray(4)
+                                        incoming.inputStream().use { input ->
+                                            require(input.read(magic) == 4 && String(magic, Charsets.US_ASCII) == "GGUF") {
+                                                "The downloaded file is not a valid GGUF model."
+                                            }
+                                        }
+                                        nativeReleaseModel()
+                                        val destination = File(folder, "active-model.gguf")
+                                        Files.move(incoming.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                                        destination.absolutePath
+                                    } catch (error: Throwable) {
+                                        incoming.delete()
+                                        throw error
+                                    }
+                                }
+                            }
+                        }
+                        result.onSuccess { path ->
+                            modelPath = path
+                            prefs.edit().putString("model_path", path).apply()
+                            aiResult = ""
+                            directDownloadMessage = "Download verified. Model is now active in private storage."
+                            ioMessage = "Online GGUF downloaded and validated."
+                        }.onFailure { error ->
+                            directDownloadMessage = "Download failed: ${error.localizedMessage ?: "unknown error"}"
+                        }
+                        directDownloadBusy = false
                     }
                 }
                 val importModelUri: (Uri, String?) -> Unit = { uri, suppliedName ->
@@ -1576,18 +1671,52 @@ class MainActivity : ComponentActivity() {
                                         Text("Hugging Face · GGUF", color = Muted, fontSize = 9.sp)
                                     }
                                     if (modelCatalogMessage.isNotBlank()) Text(modelCatalogMessage, color = Muted, fontSize = 10.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        listOf("Hugging Face", "GitHub").forEach { provider ->
+                                            AssistChip(onClick = { modelCatalogMessage = "Included in online search: $provider" },
+                                                label = { Text(provider, fontSize = 9.sp) })
+                                        }
+                                        AssistChip(onClick = {
+                                            val url = "https://modelscope.cn/search?search=" + java.net.URLEncoder.encode(modelCatalogQuery, "UTF-8")
+                                            runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))) }
+                                        }, label = { Text("ModelScope", fontSize = 9.sp) })
+                                        AssistChip(onClick = {
+                                            val url = "https://civitai.com/search/models?query=" + java.net.URLEncoder.encode(modelCatalogQuery, "UTF-8")
+                                            runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))) }
+                                        }, label = { Text("Civitai", fontSize = 9.sp) })
+                                    }
+                                    Text("Other catalogs open their own search pages; verify that a result offers a compatible GGUF file.", color = Muted, fontSize = 9.sp)
+                                    Text("DIRECT GGUF DOWNLOAD", color = Starlight, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    OutlinedTextField(
+                                        value = directModelUrl,
+                                        onValueChange = { directModelUrl = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = false,
+                                        minLines = 1,
+                                        maxLines = 3,
+                                        placeholder = { Text("Paste a direct HTTPS .gguf file URL") },
+                                        colors = fieldColors()
+                                    )
+                                    Button(onClick = downloadModelFromUrl,
+                                        enabled = !directDownloadBusy && !aiBusy && directModelUrl.isNotBlank(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) {
+                                        Icon(Icons.Filled.CloudDownload, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(if (directDownloadBusy) "Downloading…" else "Download from URL")
+                                    }
+                                    if (directDownloadMessage.isNotBlank()) Text(directDownloadMessage, color = Muted, fontSize = 10.sp)
                                     remoteModelResults.take(12).forEach { remote ->
                                         Column(
                                             modifier = Modifier.fillMaxWidth().background(Color(0xFF171326), RoundedCornerShape(9.dp)).padding(9.dp),
                                             verticalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
-                                            Text(remote.repository, color = Paper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("${remote.source} · ${remote.repository}", color = Paper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                             Text("${remote.ggufFiles.size} GGUF file(s) · ${remote.downloads} downloads", color = Muted, fontSize = 9.sp)
                                             remote.ggufFiles.take(3).forEach { fileName ->
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Text(fileName, color = Starlight, fontSize = 9.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                     TextButton(onClick = {
-                                                        val url = "https://huggingface.co/${remote.repository}/tree/main"
+                                                        val url = remote.url.ifBlank { "https://huggingface.co/${remote.repository}/tree/main" }
                                                         runCatching {
                                                             startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
                                                         }.onFailure { modelCatalogMessage = "Could not open the repository: ${it.localizedMessage}" }
