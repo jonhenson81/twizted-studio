@@ -10,10 +10,34 @@ android {
         applicationId = "com.twizted.studio"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 156
+        versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 156}"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared", "-DANDROID_PLATFORM=android-28") } }
+    }
+    val stableKeystorePath = System.getenv("TWIZTED_KEYSTORE_PATH")
+    val stableKeystorePassword = System.getenv("TWIZTED_KEYSTORE_PASSWORD")
+    val stableKeyAlias = System.getenv("TWIZTED_KEY_ALIAS")
+    val stableKeyPassword = System.getenv("TWIZTED_KEY_PASSWORD")
+    if (!stableKeystorePath.isNullOrBlank() &&
+        !stableKeystorePassword.isNullOrBlank() &&
+        !stableKeyAlias.isNullOrBlank() &&
+        !stableKeyPassword.isNullOrBlank()
+    ) {
+        signingConfigs {
+            create("stableDebug") {
+                storeFile = file(stableKeystorePath)
+                storeType = "PKCS12"
+                storePassword = stableKeystorePassword
+                keyAlias = stableKeyAlias
+                keyPassword = stableKeyPassword
+            }
+        }
+        buildTypes {
+            getByName("debug") {
+                signingConfig = signingConfigs.getByName("stableDebug")
+            }
+        }
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
