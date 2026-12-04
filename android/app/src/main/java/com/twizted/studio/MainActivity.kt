@@ -85,7 +85,7 @@ private val Starlight = Color(0xFFE5D7FF)
 private val AccentGlow = Color(0xFF8B63D9)
 
 private data class ChapterRevision(val id: String, val createdAt: Long, val edited: Boolean, val content: String)
-private data class ChapterData(val id: String, val title: String, val body: String = "", val editedBody: String = "", val revisions: List<ChapterRevision> = emptyList())
+private data class ChapterData(val id: String, val title: String, val body: String = "", val editedBody: String = "", val revisions: List<ChapterRevision> = emptyList(), val targetWordCount: Int = 0, val pov: String = "", val writingStyle: String = "", val tone: String = "", val tense: String = "", val pacing: String = "", val instructions: String = "")
 private data class BibleEntry(val id: String, val title: String, val details: String)
 private data class ProjectData(
     val id: String,
@@ -106,7 +106,18 @@ private data class ProjectData(
     val notes: String = "",
     val dedication: String = "",
     val copyright: String = "",
-    val acknowledgements: String = ""
+    val acknowledgements: String = "",
+    val targetChapterCount: Int = 0,
+    val targetWordCount: Int = 0,
+    val writingStyle: String = "",
+    val tone: String = "",
+    val pov: String = "",
+    val tense: String = "",
+    val pacing: String = "",
+    val narrativeVoice: String = "",
+    val descriptionLevel: String = "",
+    val dialogueStyle: String = "",
+    val automationInstructions: String = ""
 )
 
 private fun validateProjectBackup(raw: String) {
@@ -156,7 +167,7 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
                     val revision = revisionsJson.getJSONObject(k)
                     ChapterRevision(revision.optString("id", "revision-$k"), revision.optLong("createdAt"), revision.optBoolean("edited"), revision.optString("content"))
                 }
-                ChapterData(c.optString("id"), c.optString("title", "Untitled chapter"), c.optString("body"), c.optString("editedBody"), revisions)
+                ChapterData(c.optString("id"), c.optString("title", "Untitled chapter"), c.optString("body"), c.optString("editedBody"), revisions, c.optInt("targetWordCount"), c.optString("pov"), c.optString("writingStyle"), c.optString("tone"), c.optString("tense"), c.optString("pacing"), c.optString("instructions"))
             }
             fun readEntries(key: String, legacy: String): List<BibleEntry> {
                 val stored = p.optJSONArray(key)
@@ -176,7 +187,10 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
                 readEntries("loreEntries", lore),
                 p.optString("author"), p.optString("series"), p.optString("genre"), p.optString("synopsis"), p.optString("status", "Draft"),
                 readEntries("researchEntries", p.optString("research")), p.optString("notes"),
-                p.optString("dedication"), p.optString("copyright"), p.optString("acknowledgements"))
+                p.optString("dedication"), p.optString("copyright"), p.optString("acknowledgements"),
+                p.optInt("targetChapterCount"), p.optInt("targetWordCount"), p.optString("writingStyle"), p.optString("tone"),
+                p.optString("pov"), p.optString("tense"), p.optString("pacing"), p.optString("narrativeVoice"),
+                p.optString("descriptionLevel"), p.optString("dialogueStyle"), p.optString("automationInstructions"))
         }.ifEmpty { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
     }.getOrElse { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
 }
@@ -190,7 +204,9 @@ private fun encodeProjects(projects: List<ProjectData>): String {
             c.revisions.forEach { revision ->
                 revisions.put(JSONObject().put("id", revision.id).put("createdAt", revision.createdAt).put("edited", revision.edited).put("content", revision.content))
             }
-            chapters.put(JSONObject().put("id", c.id).put("title", c.title).put("body", c.body).put("editedBody", c.editedBody).put("revisions", revisions))
+            chapters.put(JSONObject().put("id", c.id).put("title", c.title).put("body", c.body).put("editedBody", c.editedBody).put("revisions", revisions)
+                .put("targetWordCount", c.targetWordCount).put("pov", c.pov).put("writingStyle", c.writingStyle)
+                .put("tone", c.tone).put("tense", c.tense).put("pacing", c.pacing).put("instructions", c.instructions))
         }
         fun entriesJson(entries: List<BibleEntry>): JSONArray {
             val result = JSONArray()
@@ -205,7 +221,11 @@ private fun encodeProjects(projects: List<ProjectData>): String {
             .put("researchEntries", entriesJson(p.researchEntries)).put("notes", p.notes)
             .put("dedication", p.dedication).put("copyright", p.copyright).put("acknowledgements", p.acknowledgements)
             .put("author", p.author).put("series", p.series).put("genre", p.genre)
-            .put("synopsis", p.synopsis).put("status", p.status))
+            .put("synopsis", p.synopsis).put("status", p.status)
+            .put("targetChapterCount", p.targetChapterCount).put("targetWordCount", p.targetWordCount)
+            .put("writingStyle", p.writingStyle).put("tone", p.tone).put("pov", p.pov).put("tense", p.tense)
+            .put("pacing", p.pacing).put("narrativeVoice", p.narrativeVoice).put("descriptionLevel", p.descriptionLevel)
+            .put("dialogueStyle", p.dialogueStyle).put("automationInstructions", p.automationInstructions))
     }
     return array.toString()
 }
@@ -287,6 +307,25 @@ class MainActivity : ComponentActivity() {
                 var draftCopyright by remember { mutableStateOf("") }
                 var draftAcknowledgements by remember { mutableStateOf("") }
                 var draftStatus by remember { mutableStateOf("Draft") }
+                var draftTargetChapters by remember { mutableStateOf("") }
+                var draftTargetWords by remember { mutableStateOf("") }
+                var draftWritingStyle by remember { mutableStateOf("") }
+                var draftTone by remember { mutableStateOf("") }
+                var draftPov by remember { mutableStateOf("") }
+                var draftTense by remember { mutableStateOf("") }
+                var draftPacing by remember { mutableStateOf("") }
+                var draftNarrativeVoice by remember { mutableStateOf("") }
+                var draftDescriptionLevel by remember { mutableStateOf("") }
+                var draftDialogueStyle by remember { mutableStateOf("") }
+                var draftAutomationInstructions by remember { mutableStateOf("") }
+                var showChapterDirection by remember { mutableStateOf(false) }
+                var draftChapterTargetWords by remember { mutableStateOf("") }
+                var draftChapterPov by remember { mutableStateOf("") }
+                var draftChapterStyle by remember { mutableStateOf("") }
+                var draftChapterTone by remember { mutableStateOf("") }
+                var draftChapterTense by remember { mutableStateOf("") }
+                var draftChapterPacing by remember { mutableStateOf("") }
+                var draftChapterInstructions by remember { mutableStateOf("") }
                 val screenWidthDp = LocalConfiguration.current.screenWidthDp
                 val wideLayout = screenWidthDp >= 600
                 LaunchedEffect(selectedProjectId, selectedChapterId, activeWritingView) {
@@ -703,6 +742,17 @@ class MainActivity : ComponentActivity() {
                                                     draftCopyright = item.copyright
                                                     draftAcknowledgements = item.acknowledgements
                                                     draftStatus = item.status
+                                                    draftTargetChapters = item.targetChapterCount.takeIf { it > 0 }?.toString().orEmpty()
+                                                    draftTargetWords = item.targetWordCount.takeIf { it > 0 }?.toString().orEmpty()
+                                                    draftWritingStyle = item.writingStyle
+                                                    draftTone = item.tone
+                                                    draftPov = item.pov
+                                                    draftTense = item.tense
+                                                    draftPacing = item.pacing
+                                                    draftNarrativeVoice = item.narrativeVoice
+                                                    draftDescriptionLevel = item.descriptionLevel
+                                                    draftDialogueStyle = item.dialogueStyle
+                                                    draftAutomationInstructions = item.automationInstructions
                                                     showProjectDetails = true
                                                 }, modifier = Modifier.weight(1f)) {
                                                     Icon(Icons.Filled.Info, null, modifier = Modifier.size(16.dp))
@@ -805,6 +855,19 @@ class MainActivity : ComponentActivity() {
                                 OutlinedTextField(value = chapter.title, onValueChange = { v -> updateChapter { it.copy(title = v) } },
                                     label = { Text("CHAPTER TITLE") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                                 Spacer(Modifier.height(8.dp))
+                                OutlinedButton(onClick = {
+                                    draftChapterTargetWords = chapter.targetWordCount.takeIf { it > 0 }?.toString().orEmpty()
+                                    draftChapterPov = chapter.pov
+                                    draftChapterStyle = chapter.writingStyle
+                                    draftChapterTone = chapter.tone
+                                    draftChapterTense = chapter.tense
+                                    draftChapterPacing = chapter.pacing
+                                    draftChapterInstructions = chapter.instructions
+                                    showChapterDirection = true
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Filled.AutoAwesome, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp)); Text("Chapter AI direction  ·  ${if (chapter.pov.isBlank() && chapter.writingStyle.isBlank() && chapter.targetWordCount == 0) "Using book defaults" else "Custom overrides"}")
+                                }
                                 Surface(
                                     color = Color(0xFF171326),
                                     shape = RoundedCornerShape(15.dp),
@@ -1291,6 +1354,29 @@ class MainActivity : ComponentActivity() {
                                         append("Book: ").append(project.title).append(". ")
                                         if (project.author.isNotBlank()) append("Author: ").append(project.author).append(". ")
                                         if (project.genre.isNotBlank()) append("Genre: ").append(project.genre).append(". ")
+                                        appendLine()
+                                        appendLine("BOOK WRITING DIRECTION — follow unless a chapter override or immediate author instruction takes precedence.")
+                                        if (project.writingStyle.isNotBlank()) appendLine("Writing style: ${project.writingStyle}")
+                                        if (project.tone.isNotBlank()) appendLine("Tone: ${project.tone}")
+                                        if (project.pov.isNotBlank()) appendLine("Default POV: ${project.pov}")
+                                        if (project.tense.isNotBlank()) appendLine("Default tense: ${project.tense}")
+                                        if (project.pacing.isNotBlank()) appendLine("Pacing: ${project.pacing}")
+                                        if (project.narrativeVoice.isNotBlank()) appendLine("Narrative voice: ${project.narrativeVoice}")
+                                        if (project.descriptionLevel.isNotBlank()) appendLine("Description level: ${project.descriptionLevel}")
+                                        if (project.dialogueStyle.isNotBlank()) appendLine("Dialogue style: ${project.dialogueStyle}")
+                                        if (project.targetChapterCount > 0) appendLine("Target total chapters: ${project.targetChapterCount}")
+                                        if (project.targetWordCount > 0) appendLine("Target total words: ${project.targetWordCount}")
+                                        if (project.automationInstructions.isNotBlank()) appendLine("Author automation instructions: ${project.automationInstructions}")
+                                        if (chapter != null) {
+                                            appendLine("CHAPTER-SPECIFIC OVERRIDES — only apply to this chapter:")
+                                            if (chapter.targetWordCount > 0) appendLine("Target chapter word count: ${chapter.targetWordCount}")
+                                            if (chapter.pov.isNotBlank()) appendLine("POV override: ${chapter.pov}")
+                                            if (chapter.writingStyle.isNotBlank()) appendLine("Writing style override: ${chapter.writingStyle}")
+                                            if (chapter.tone.isNotBlank()) appendLine("Tone override: ${chapter.tone}")
+                                            if (chapter.tense.isNotBlank()) appendLine("Tense override: ${chapter.tense}")
+                                            if (chapter.pacing.isNotBlank()) appendLine("Pacing override: ${chapter.pacing}")
+                                            if (chapter.instructions.isNotBlank()) appendLine("Chapter instructions: ${chapter.instructions}")
+                                        }
                                         if (project.series.isNotBlank()) append("Series: ").append(project.series).append(". ")
                                         if (project.synopsis.isNotBlank()) appendLine("SOURCE [Book Synopsis]: " + project.synopsis.take(500))
                                         if (project.notes.isNotBlank()) appendLine("SOURCE [Project Notes]: " + project.notes.take(600))
@@ -1571,6 +1657,29 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(8.dp))
                 }
 
+                if (showChapterDirection && chapter != null) {
+                    AlertDialog(onDismissRequest = { showChapterDirection = false },
+                        title = { Text("Chapter AI direction") },
+                        text = {
+                            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Leave a field blank to inherit the book default. These overrides affect this chapter only.", color = Muted, fontSize = 11.sp)
+                                OutlinedTextField(value = draftChapterTargetWords, onValueChange = { draftChapterTargetWords = it.filter(Char::isDigit) }, label = { Text("Target chapter word count") }, singleLine = true)
+                                OutlinedTextField(value = draftChapterPov, onValueChange = { draftChapterPov = it }, label = { Text("POV override") }, placeholder = { Text("e.g. Iris — third-person limited") })
+                                OutlinedTextField(value = draftChapterStyle, onValueChange = { draftChapterStyle = it }, label = { Text("Writing style override") })
+                                OutlinedTextField(value = draftChapterTone, onValueChange = { draftChapterTone = it }, label = { Text("Tone override") })
+                                OutlinedTextField(value = draftChapterTense, onValueChange = { draftChapterTense = it }, label = { Text("Tense override") })
+                                OutlinedTextField(value = draftChapterPacing, onValueChange = { draftChapterPacing = it }, label = { Text("Pacing override") })
+                                OutlinedTextField(value = draftChapterInstructions, onValueChange = { draftChapterInstructions = it }, label = { Text("Chapter-specific AI instructions") }, minLines = 3)
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = {
+                            updateChapter { it.copy(targetWordCount = draftChapterTargetWords.toIntOrNull() ?: 0,
+                                pov = draftChapterPov.trim(), writingStyle = draftChapterStyle.trim(), tone = draftChapterTone.trim(),
+                                tense = draftChapterTense.trim(), pacing = draftChapterPacing.trim(), instructions = draftChapterInstructions.trim()) }
+                            showChapterDirection = false
+                        }) { Text("Save chapter direction") } },
+                        dismissButton = { TextButton(onClick = { showChapterDirection = false }) { Text("Cancel") } })
+                }
                 if (showRevisionDialog) {
                     AlertDialog(
                         onDismissRequest = { showRevisionDialog = false },
@@ -1643,6 +1752,20 @@ class MainActivity : ComponentActivity() {
                                 OutlinedTextField(value = draftGenre, onValueChange = { draftGenre = it }, label = { Text("Genre") }, singleLine = true)
                                 OutlinedTextField(value = draftSynopsis, onValueChange = { draftSynopsis = it }, label = { Text("Synopsis") }, minLines = 3)
                                 Divider(color = Color(0xFF454154))
+                                Text("WRITING DIRECTION — BOOK DEFAULTS", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("These guide autocomplete, drafting, editing, and AI development. Individual chapters can override them.", color = Muted, fontSize = 11.sp)
+                                OutlinedTextField(value = draftTargetChapters, onValueChange = { draftTargetChapters = it.filter(Char::isDigit) }, label = { Text("Target total chapters") }, singleLine = true)
+                                OutlinedTextField(value = draftTargetWords, onValueChange = { draftTargetWords = it.filter(Char::isDigit) }, label = { Text("Target total word count") }, singleLine = true)
+                                OutlinedTextField(value = draftWritingStyle, onValueChange = { draftWritingStyle = it }, label = { Text("Writing style") }, placeholder = { Text("Cinematic, literary, lyrical, minimalist…") })
+                                OutlinedTextField(value = draftTone, onValueChange = { draftTone = it }, label = { Text("Tone") }, placeholder = { Text("Dark, hopeful, suspenseful, humorous…") })
+                                OutlinedTextField(value = draftPov, onValueChange = { draftPov = it }, label = { Text("Default POV") }, placeholder = { Text("First person, third-person limited…") })
+                                OutlinedTextField(value = draftTense, onValueChange = { draftTense = it }, label = { Text("Default tense") }, placeholder = { Text("Past or present") })
+                                OutlinedTextField(value = draftPacing, onValueChange = { draftPacing = it }, label = { Text("Pacing") }, placeholder = { Text("Slow-burn, balanced, fast-paced…") })
+                                OutlinedTextField(value = draftNarrativeVoice, onValueChange = { draftNarrativeVoice = it }, label = { Text("Narrative voice") }, minLines = 2)
+                                OutlinedTextField(value = draftDescriptionLevel, onValueChange = { draftDescriptionLevel = it }, label = { Text("Description level") }, placeholder = { Text("Minimal, balanced, richly descriptive") })
+                                OutlinedTextField(value = draftDialogueStyle, onValueChange = { draftDialogueStyle = it }, label = { Text("Dialogue style") }, placeholder = { Text("Naturalistic, dramatic, witty…") })
+                                OutlinedTextField(value = draftAutomationInstructions, onValueChange = { draftAutomationInstructions = it }, label = { Text("AI automation instructions") }, minLines = 3)
+                                Divider(color = Color(0xFF454154))
                                 Text("FRONT MATTER", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 OutlinedTextField(value = draftDedication, onValueChange = { draftDedication = it }, label = { Text("Dedication") }, minLines = 2)
                                 OutlinedTextField(value = draftCopyright, onValueChange = { draftCopyright = it }, label = { Text("Copyright / edition line") }, minLines = 2)
@@ -1659,7 +1782,11 @@ class MainActivity : ComponentActivity() {
                             val id = editingProjectId
                             projects = projects.map { p -> if (p.id == id) p.copy(author = draftAuthor.trim(),
                                 series = draftSeries.trim(), genre = draftGenre.trim(), synopsis = draftSynopsis.trim(), status = draftStatus,
-                                dedication = draftDedication.trim(), copyright = draftCopyright.trim(), acknowledgements = draftAcknowledgements.trim()) else p }
+                                dedication = draftDedication.trim(), copyright = draftCopyright.trim(), acknowledgements = draftAcknowledgements.trim(),
+                                targetChapterCount = draftTargetChapters.toIntOrNull() ?: 0, targetWordCount = draftTargetWords.toIntOrNull() ?: 0,
+                                writingStyle = draftWritingStyle.trim(), tone = draftTone.trim(), pov = draftPov.trim(), tense = draftTense.trim(),
+                                pacing = draftPacing.trim(), narrativeVoice = draftNarrativeVoice.trim(), descriptionLevel = draftDescriptionLevel.trim(),
+                                dialogueStyle = draftDialogueStyle.trim(), automationInstructions = draftAutomationInstructions.trim()) else p }
                             showProjectDetails = false
                         }) { Text("Save details") } },
                         dismissButton = { TextButton(onClick = { showProjectDetails = false }) { Text("Cancel") } })
