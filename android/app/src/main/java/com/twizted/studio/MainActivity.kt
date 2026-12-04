@@ -161,6 +161,27 @@ private fun validateProjectBackup(raw: String) {
     }
 }
 
+private data class ProjectLoadResult(
+    val projects: List<ProjectData>,
+    val canAutosave: Boolean,
+    val error: String = ""
+)
+
+private fun loadProjectsSafely(raw: String?, prefs: android.content.SharedPreferences): ProjectLoadResult {
+    if (raw.isNullOrBlank()) return ProjectLoadResult(decodeProjects(raw, prefs), true)
+    return runCatching { decodeProjects(raw, prefs) }.fold(
+        onSuccess = { ProjectLoadResult(it, true) },
+        onFailure = { error ->
+            ProjectLoadResult(
+                listOf(ProjectData("recovery-required", "Recovery required",
+                    listOf(ChapterData("recovery-required-chapter", "Saved data could not be opened")))),
+                false,
+                "Saved book data could not be read. Your original data has been preserved. Import a valid backup or restore a recovery snapshot before editing. Details: ${error.localizedMessage ?: "invalid saved data"}"
+            )
+        }
+    )
+}
+
 private fun decodeProjects(raw: String?, prefs: android.content.SharedPreferences): List<ProjectData> {
     if (raw.isNullOrBlank()) {
         val oldTitle = prefs.getString("project", "My first book") ?: "My first book"
@@ -177,44 +198,60 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
             if (oldLore.isNotBlank()) listOf(BibleEntry("legacy-lore", "Imported notes", oldLore)) else emptyList()
         ))
     }
-    return runCatching {
-        val array = JSONArray(raw)
-        (0 until array.length()).map { i ->
-            val p = array.getJSONObject(i)
-            val chaptersJson = p.optJSONArray("chapters") ?: JSONArray()
-            val chapters = (0 until chaptersJson.length()).map { j ->
-                val c = chaptersJson.getJSONObject(j)
-                val revisionsJson = c.optJSONArray("revisions") ?: JSONArray()
-                val revisions = (0 until revisionsJson.length()).map { k ->
-                    val revision = revisionsJson.getJSONObject(k)
-                    ChapterRevision(revision.optString("id", "revision-$k"), revision.optLong("createdAt"), revision.optBoolean("edited"), revision.optString("content"))
-                }
-                ChapterData(c.optString("id"), c.optString("title", "Untitled chapter"), c.optString("body"), c.optString("editedBody"), revisions, c.optInt("targetWordCount"), c.optString("pov"), c.optString("writingStyle"), c.optString("tone"), c.optString("tense"), c.optString("pacing"), c.optString("instructions"))
+
+    val array = JSONArray(raw)
+    require(array.length() > 0) { "Saved project list is empty." }
+    val projectIds = mutableSetOf<String>()
+    return (0 until array.length()).map { i ->
+        val p = array.getJSONObject(i)
+        val projectId = p.optString("id").trim()
+        val projectTitle = p.optString("title").trim()
+        require(projectId.isNotBlank()) { "Project ${i + 1} is missing its ID." }
+        require(projectTitle.isNotBlank()) { "Project ${i + 1} is missing its title." }
+        require(projectIds.add(projectId)) { "Duplicate project ID: $projectId." }
+        val chaptersJson = p.optJSONArray("chapters") ?: error("Project ${i + 1} has no valid chapter list.")
+        val chapterIds = mutableSetOf<String>()
+        val chapters = (0 until chaptersJson.length()).map { j ->
+            val chapter = chaptersJson.getJSONObject(j)
+            val chapterId = chapter.optString("id").trim()
+            val chapterTitle = chapter.optString("title").trim()
+            require(chapterId.isNotBlank()) { "Chapter ${j + 1} in project ${i + 1} is missing its ID." }
+            require(chapterTitle.isNotBlank()) { "Chapter ${j + 1} in project ${i + 1} is missing its title." }
+            require(chapterIds.add(chapterId)) { "Duplicate chapter ID in project $projectTitle: $chapterId." }
+            val revisionsJson = chapter.optJSONArray("revisions") ?: JSONArray()
+            val revisions = (0 until revisionsJson.length()).map { k ->
+                val revision = revisionsJson.getJSONObject(k)
+                ChapterRevision(revision.optString("id", "revision-$k"), revision.optLong("createdAt"), revision.optBoolean("edited"), revision.optString("content"))
             }
-            fun readEntries(key: String, legacy: String): List<BibleEntry> {
-                val stored = p.optJSONArray(key)
-                if (stored != null) return (0 until stored.length()).map { index ->
-                    val entry = stored.getJSONObject(index)
-                    BibleEntry(entry.optString("id", "$key-$index"), entry.optString("title", "Untitled entry"), entry.optString("details"))
-                }
-                return if (legacy.isNotBlank()) listOf(BibleEntry("legacy-$key", "Imported notes", legacy)) else emptyList()
+            ChapterData(chapterId, chapterTitle, chapter.optString("body"), chapter.optString("editedBody"), revisions, chapter.optInt("targetWordCount"), chapter.optString("pov"), chapter.optString("writingStyle"), chapter.optString("tone"), chapter.optString("tense"), chapter.optString("pacing"), chapter.optString("instructions"))
+        }
+        fun readEntries(key: String, legacy: String): List<BibleEntry> {
+            val stored = p.optJSONArray(key)
+            if (stored != null) return (0 until stored.length()).map { index ->
+                val entry = stored.getJSONObject(index)
+                val entryId = entry.optString("id", "$key-$index").trim()
+                val entryTitle = entry.optString("title", "Untitled entry").trim()
+                require(entryId.isNotBlank() && entryTitle.isNotBlank()) { "Invalid $key entry in $projectTitle." }
+                BibleEntry(entryId, entryTitle, entry.optString("details"))
             }
-            val characters = p.optString("characters")
-            val locations = p.optString("locations")
-            val lore = p.optString("lore")
-            ProjectData(p.optString("id"), p.optString("title", "Untitled project"), chapters,
-                characters, locations, lore,
-                readEntries("characterEntries", characters),
-                readEntries("locationEntries", locations),
-                readEntries("loreEntries", lore),
-                p.optString("author"), p.optString("series"), p.optString("genre"), p.optString("synopsis"), p.optString("status", "Draft"),
-                readEntries("researchEntries", p.optString("research")), p.optString("notes"),
-                p.optString("dedication"), p.optString("copyright"), p.optString("acknowledgements"),
-                p.optInt("targetChapterCount"), p.optInt("targetWordCount"), p.optString("writingStyle"), p.optString("tone"),
-                p.optString("pov"), p.optString("tense"), p.optString("pacing"), p.optString("narrativeVoice"),
-                p.optString("descriptionLevel"), p.optString("dialogueStyle"), p.optString("automationInstructions"))
-        }.ifEmpty { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
-    }.getOrElse { listOf(ProjectData("project-1", "My first book", listOf(ChapterData("chapter-1", "Chapter One")))) }
+            require(!p.has(key)) { "Project $projectTitle contains an invalid $key list." }
+            return if (legacy.isNotBlank()) listOf(BibleEntry("legacy-$key", "Imported notes", legacy)) else emptyList()
+        }
+        val characters = p.optString("characters")
+        val locations = p.optString("locations")
+        val lore = p.optString("lore")
+        ProjectData(projectId, projectTitle, chapters,
+            characters, locations, lore,
+            readEntries("characterEntries", characters),
+            readEntries("locationEntries", locations),
+            readEntries("loreEntries", lore),
+            p.optString("author"), p.optString("series"), p.optString("genre"), p.optString("synopsis"), p.optString("status", "Draft"),
+            readEntries("researchEntries", p.optString("research")), p.optString("notes"),
+            p.optString("dedication"), p.optString("copyright"), p.optString("acknowledgements"),
+            p.optInt("targetChapterCount"), p.optInt("targetWordCount"), p.optString("writingStyle"), p.optString("tone"),
+            p.optString("pov"), p.optString("tense"), p.optString("pacing"), p.optString("narrativeVoice"),
+            p.optString("descriptionLevel"), p.optString("dialogueStyle"), p.optString("automationInstructions"))
+    }
 }
 
 private fun encodeProjects(projects: List<ProjectData>): String {
@@ -264,7 +301,9 @@ class MainActivity : ComponentActivity() {
         val engineVer = runCatching { nativeEngineVersion() }.getOrDefault("Native engine unavailable")
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel, primary = Purple, onBackground = Paper, onSurface = Paper)) {
-                var projects by remember { mutableStateOf(decodeProjects(prefs.getString("projects_json", null), prefs)) }
+                val initialProjectLoad = remember { loadProjectsSafely(prefs.getString("projects_json", null), prefs) }
+                var projects by remember { mutableStateOf(initialProjectLoad.projects) }
+                var projectDataSafeToSave by remember { mutableStateOf(initialProjectLoad.canAutosave) }
                 var globalCharacters by remember { mutableStateOf(decodeGlobalCharacters(prefs.getString("global_characters_json", "[]"))) }
                 var showGlobalCharacters by remember { mutableStateOf(false) }
                 LaunchedEffect(globalCharacters) { withContext(Dispatchers.IO) { prefs.edit().putString("global_characters_json", encodeGlobalCharacters(globalCharacters)).commit() } }
@@ -278,7 +317,7 @@ class MainActivity : ComponentActivity() {
                 var activeWritingView by remember { mutableStateOf("Manuscript") }
                 var librarySearchQuery by remember { mutableStateOf("") }
                 var saved by remember { mutableStateOf(true) }
-                var ioMessage by remember { mutableStateOf("") }
+                var ioMessage by remember { mutableStateOf(initialProjectLoad.error) }
                 var modelPath by remember { mutableStateOf(prefs.getString("model_path", "") ?: "") }
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
@@ -415,6 +454,7 @@ class MainActivity : ComponentActivity() {
                             val restored = decodeProjects(raw, prefs)
                             require(restored.isNotEmpty()) { "Backup contains no books" }
                             projects = restored
+                            projectDataSafeToSave = true
                             selectedProjectId = restored.first().id
                             selectedChapterId = restored.first().chapters.firstOrNull()?.id.orEmpty()
                             activeTab = "Library"
@@ -523,7 +563,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(projects) {
+                LaunchedEffect(projects, projectDataSafeToSave) {
+                    if (!projectDataSafeToSave) {
+                        saved = false
+                        return@LaunchedEffect
+                    }
                     saved = false
                     delay(650)
                     val nextJson = encodeProjects(projects)
@@ -1954,6 +1998,7 @@ class MainActivity : ComponentActivity() {
                                             val restored = decodeProjects(raw, prefs)
                                             require(restored.isNotEmpty()) { "Snapshot contains no projects" }
                                             projects = restored
+                                            projectDataSafeToSave = true
                                             selectedProjectId = restored.first().id
                                             selectedChapterId = restored.first().chapters.firstOrNull()?.id.orEmpty()
                                             activeTab = "Library"
