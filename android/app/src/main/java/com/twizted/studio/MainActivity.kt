@@ -483,6 +483,13 @@ class MainActivity : ComponentActivity() {
                 var saved by remember { mutableStateOf(true) }
                 var ioMessage by remember { mutableStateOf(listOf(initialProjectLoad.error, initialGlobalCharacterLoad.error).filter { it.isNotBlank() }.joinToString(" ")) }
                 var modelPath by remember { mutableStateOf(prefs.getString("model_path", "") ?: "") }
+                var privateModelFiles by remember {
+                    mutableStateOf(
+                        File(filesDir, "models").listFiles()
+                            ?.filter { it.isFile && it.name.endsWith(".gguf", ignoreCase = true) }
+                            ?.sortedBy { it.name.lowercase() } ?: emptyList()
+                    )
+                }
                 var savedModelFolderUri by remember { mutableStateOf(prefs.getString("model_folder_uri", "") ?: "") }
                 var localModelCandidates by remember { mutableStateOf<List<LocalModelCandidate>>(emptyList()) }
                 var localModelSearchQuery by remember { mutableStateOf("") }
@@ -766,6 +773,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                val refreshPrivateModels: () -> Unit = {
+                    privateModelFiles = File(filesDir, "models").listFiles()
+                        ?.filter { it.isFile && it.name.endsWith(".gguf", ignoreCase = true) }
+                        ?.sortedBy { it.name.lowercase() } ?: emptyList()
+                }
                 val downloadModelFromUrl: () -> Unit = {
                     val rawUrl = directModelUrl.trim()
                     coroutineScope.launch {
@@ -833,6 +845,7 @@ class MainActivity : ComponentActivity() {
                         result.onSuccess { path ->
                             modelPath = path
                             prefs.edit().putString("model_path", path).apply()
+                            refreshPrivateModels()
                             aiResult = ""
                             directDownloadMessage = "Download verified. Model is now active in private storage."
                             ioMessage = "Online GGUF downloaded and validated."
@@ -878,6 +891,7 @@ class MainActivity : ComponentActivity() {
                         result.onSuccess { path ->
                             modelPath = path
                             prefs.edit().putString("model_path", path).apply()
+                            refreshPrivateModels()
                             aiResult = ""
                             ioMessage = "Local model ready. It will load when you generate your first response."
                             modelScanMessage = "Selected model copied into Twizted's private model storage."
@@ -1710,6 +1724,49 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Text(if (modelPath.isBlank()) "No model selected" else "Active: ${File(modelPath).name}",
                                         color = if (modelPath.isBlank()) Muted else Purple, fontSize = 10.sp, maxLines = 1)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("PRIVATE MODEL LIBRARY (${privateModelFiles.size})",
+                                            color = Starlight, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                                            modifier = Modifier.weight(1f))
+                                        TextButton(onClick = refreshPrivateModels, enabled = !aiBusy && !directDownloadBusy) {
+                                            Icon(Icons.Filled.Restore, null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(3.dp))
+                                            Text("Refresh", fontSize = 9.sp)
+                                        }
+                                    }
+                                    if (privateModelFiles.isEmpty()) {
+                                        Text("Imported and downloaded GGUF files will appear here. Your existing active model is kept until you choose another one.",
+                                            color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
+                                    } else {
+                                        privateModelFiles.forEach { modelFile ->
+                                            val isActiveModel = runCatching {
+                                                modelPath.isNotBlank() && File(modelPath).canonicalFile == modelFile.canonicalFile
+                                            }.getOrDefault(false)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().background(Color(0xFF171326), RoundedCornerShape(9.dp)).padding(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(modelFile.name, color = if (isActiveModel) Purple else Paper,
+                                                        fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text("${"%.2f".format(modelFile.length() / 1073741824.0)} GB · ${modelQuantization(modelFile.name)}",
+                                                        color = Muted, fontSize = 8.sp)
+                                                    if (isActiveModel) Text("ACTIVE", color = Purple, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        nativeReleaseModel()
+                                                        modelPath = modelFile.absolutePath
+                                                        prefs.edit().putString("model_path", modelPath).apply()
+                                                        aiResult = ""
+                                                        directDownloadMessage = "Selected ${modelFile.name}. It will load when you generate your next response."
+                                                    },
+                                                    enabled = !isActiveModel && !aiBusy && !directDownloadBusy
+                                                ) { Text(if (isActiveModel) "In use" else "Use model", color = Purple, fontSize = 9.sp) }
+                                            }
+                                        }
+                                    }
 
                                     Divider(color = Color(0xFF403452))
                                     Text("UNIFIED MODEL DISCOVERY", color = Starlight, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
