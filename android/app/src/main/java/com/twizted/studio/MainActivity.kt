@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Science
@@ -608,7 +609,10 @@ class MainActivity : ComponentActivity() {
                                     ?.filter { it.isFile && it.name.endsWith(".json") }
                                     ?.sortedByDescending { it.lastModified() } ?: emptyList()
                                 showRecoveryDialog = true
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Project recovery • ${recoveryChoices.size} snapshots") }
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Filled.Restore, null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp)); Text("Project recovery • ${recoveryChoices.size} snapshots")
+                            }
                             Spacer(Modifier.height(8.dp))
                             val visibleProjects = projects.filter { item ->
                                 val query = librarySearchQuery.trim()
@@ -658,19 +662,25 @@ class MainActivity : ComponentActivity() {
                                                     draftAcknowledgements = item.acknowledgements
                                                     draftStatus = item.status
                                                     showProjectDetails = true
-                                                }, modifier = Modifier.weight(1f)) { Text("Details", maxLines = 1) }
+                                                }, modifier = Modifier.weight(1f)) {
+                                                    Icon(Icons.Filled.Info, null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(4.dp)); Text("Details", maxLines = 1)
+                                                }
                                                 Button(onClick = {
                                                     selectedProjectId = item.id
                                                     selectedChapterId = item.chapters.firstOrNull()?.id.orEmpty()
                                                     activeTab = "Write"
                                                 }, modifier = Modifier.weight(1f),
                                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) {
-                                                    Text("Open book", maxLines = 1)
+                                                    Icon(Icons.Filled.MenuBook, null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(4.dp)); Text("Open book", maxLines = 1)
                                                 }
                                                 if (projects.size > 1) {
                                                     TextButton(onClick = {
                                                         pendingDeleteProjectId = item.id
-                                                    }) { Text("Delete", color = Color(0xFFE39AAB)) }
+                                                    }) {
+                                                        Icon(Icons.Filled.Delete, contentDescription = "Delete book", tint = Color(0xFFE39AAB), modifier = Modifier.size(17.dp))
+                                                    }
                                                 }
                                             }
                                         }
@@ -687,6 +697,9 @@ class MainActivity : ComponentActivity() {
                                         color = Muted, fontSize = 11.sp, maxLines = 1)
                                 }
                                 TextButton(onClick = { focusWritingMode = !focusWritingMode }) {
+                                    Icon(if (focusWritingMode) Icons.Filled.MenuBook else Icons.Filled.AutoAwesome,
+                                        contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
                                     Text(if (focusWritingMode) "Exit focus" else "Focus mode")
                                 }
                             }
