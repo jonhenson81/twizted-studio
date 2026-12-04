@@ -18,6 +18,24 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoAwesomeMosaic
+import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TextDecrease
+import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -232,6 +250,8 @@ class MainActivity : ComponentActivity() {
                 var showRevisionDialog by remember { mutableStateOf(false) }
                 var showFindReplace by remember { mutableStateOf(false) }
                 var showExportMenu by remember { mutableStateOf(false) }
+                var showAppMenu by remember { mutableStateOf(false) }
+                var showAboutDialog by remember { mutableStateOf(false) }
                 var focusWritingMode by remember { mutableStateOf(false) }
                 var showWritingReferences by remember { mutableStateOf(false) }
                 var showAiContextPreview by remember { mutableStateOf(false) }
@@ -446,8 +466,34 @@ class MainActivity : ComponentActivity() {
                             Text("THE AUTHOR'S COSMIC ARCHIVE", color = Muted, fontSize = 9.sp, letterSpacing = 1.55.sp)
                         }
                         Surface(color = Color(0xFF2B2140), shape = RoundedCornerShape(20.dp)) {
-                            Text(if (saved) "✦ SAVED" else "◌ SAVING", color = Purple, fontSize = 10.sp,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp))
+                            Row(Modifier.padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Icon(if (saved) Icons.Filled.Book else Icons.Filled.AutoAwesome, null,
+                                    tint = Purple, modifier = Modifier.size(13.dp))
+                                Text(if (saved) "SAVED" else "SAVING", color = Purple, fontSize = 10.sp)
+                            }
+                        }
+                        Box {
+                            IconButton(onClick = { showAppMenu = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Open studio menu", tint = Starlight)
+                            }
+                            DropdownMenu(expanded = showAppMenu, onDismissRequest = { showAppMenu = false }) {
+                                DropdownMenuItem(text = { Text("Book details") },
+                                    leadingIcon = { Icon(Icons.Filled.MenuBook, null) },
+                                    onClick = { showAppMenu = false; showProjectDetails = true })
+                                DropdownMenuItem(text = { Text("Export backup") },
+                                    leadingIcon = { Icon(Icons.Filled.CloudUpload, null) },
+                                    onClick = { showAppMenu = false; backupExportLauncher.launch("TwiztedStudio-Backup.json") })
+                                DropdownMenuItem(text = { Text("Import backup") },
+                                    leadingIcon = { Icon(Icons.Filled.CloudDownload, null) },
+                                    onClick = { showAppMenu = false; backupImportLauncher.launch(arrayOf("application/json", "text/json")) })
+                                DropdownMenuItem(text = { Text("Project recovery") },
+                                    leadingIcon = { Icon(Icons.Filled.Restore, null) },
+                                    onClick = { showAppMenu = false; showRecoveryDialog = true })
+                                DropdownMenuItem(text = { Text("About Twizted Studio") },
+                                    leadingIcon = { Icon(Icons.Filled.Info, null) },
+                                    onClick = { showAppMenu = false; showAboutDialog = true })
+                            }
                         }
                     }
                     Spacer(Modifier.height(18.dp))
@@ -471,9 +517,16 @@ class MainActivity : ComponentActivity() {
                                     verticalArrangement = Arrangement.spacedBy(3.dp),
                                     modifier = Modifier.padding(vertical = 10.dp)
                                 ) {
-                                    Text(
-                                        when (tab) { "Library" -> "✧"; "Write" -> "✎"; "Story Bible" -> "❖"; else -> "✦" },
-                                        color = if (chosen) Starlight else Muted, fontSize = 14.sp
+                                    Icon(
+                                        when (tab) {
+                                            "Library" -> Icons.Filled.Book
+                                            "Write" -> Icons.Filled.Edit
+                                            "Story Bible" -> Icons.Filled.AutoAwesomeMosaic
+                                            else -> Icons.Filled.AutoAwesome
+                                        },
+                                        contentDescription = "$tab tab",
+                                        tint = if (chosen) Starlight else Muted,
+                                        modifier = Modifier.size(21.dp)
                                     )
                                     Text(tab, color = if (chosen) Paper else Muted, fontSize = 10.sp,
                                         fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
@@ -490,7 +543,11 @@ class MainActivity : ComponentActivity() {
                                     Text("THE ARCHIVE", color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.7.sp)
                                     Text("${projects.size} stories held in your private library", color = Muted, fontSize = 11.sp)
                                 }
-                                Button(onClick = { draftName = ""; showNewProject = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) { Text("+ New book") }
+                                Button(onClick = { draftName = ""; showNewProject = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("New book")
+                                }
                             }
                             Spacer(Modifier.height(12.dp))
                             Surface(
@@ -519,7 +576,7 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 placeholder = { Text("Search your books, authors, genres…", color = Muted) },
-                                leadingIcon = { Text("⌕", color = Purple, fontSize = 22.sp) },
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Purple) },
                                 trailingIcon = {
                                     if (librarySearchQuery.isNotBlank()) {
                                         TextButton(onClick = { librarySearchQuery = "" }) { Text("Clear") }
@@ -528,8 +585,12 @@ class MainActivity : ComponentActivity() {
                                 colors = fieldColors()
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(onClick = { backupExportLauncher.launch("TwiztedStudio-Backup.json") }, modifier = Modifier.weight(1f)) { Text("Export backup") }
-                                OutlinedButton(onClick = { backupImportLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.weight(1f)) { Text("Import backup") }
+                                OutlinedButton(onClick = { backupExportLauncher.launch("TwiztedStudio-Backup.json") }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Filled.CloudUpload, null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text("Export backup")
+                                }
+                                OutlinedButton(onClick = { backupImportLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Filled.CloudDownload, null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text("Import backup")
+                                }
                             }
                             OutlinedButton(onClick = {
                                 recoveryChoices = File(filesDir, "recovery").listFiles()
@@ -760,19 +821,31 @@ class MainActivity : ComponentActivity() {
                                                 updateChapter { it.copy(revisions = (it.revisions + revision).takeLast(30)) }
                                                 ioMessage = "Chapter version saved."
                                             } else ioMessage = "Write some text before saving a version."
-                                        }) { Text("Save version") }
+                                        }) {
+                                            Icon(Icons.Filled.Book, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp)); Text("Save version")
+                                        }
                                         TextButton(onClick = {
                                             revisionChoices = chapter.revisions.filter { it.edited == (activeWritingView == "Edited") }.sortedByDescending { it.createdAt }
                                             showRevisionDialog = true
-                                        }) { Text("History (${chapter.revisions.size})") }
+                                        }) {
+                                            Icon(Icons.Filled.History, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp)); Text("History (${chapter.revisions.size})")
+                                        }
                                     }
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         if (activeWritingView == "Manuscript") {
-                                            TextButton(onClick = { manuscriptImportLauncher.launch(arrayOf("text/plain", "text/*")) }) { Text("Import .txt") }
+                                            TextButton(onClick = { manuscriptImportLauncher.launch(arrayOf("text/plain", "text/*")) }) {
+                                                Icon(Icons.Filled.FileOpen, null, modifier = Modifier.size(17.dp))
+                                                Spacer(Modifier.width(4.dp)); Text("Import .txt")
+                                            }
                                         }
                                         Spacer(Modifier.weight(1f))
                                         Box {
-                                            OutlinedButton(onClick = { showExportMenu = true }) { Text("Export  ▾") }
+                                            OutlinedButton(onClick = { showExportMenu = true }) {
+                                                Icon(Icons.Filled.FileDownload, null, modifier = Modifier.size(17.dp))
+                                                Spacer(Modifier.width(5.dp)); Text("Export")
+                                            }
                                             DropdownMenu(
                                                 expanded = showExportMenu,
                                                 onDismissRequest = { showExportMenu = false }
@@ -837,15 +910,21 @@ class MainActivity : ComponentActivity() {
                                         horizontalArrangement = Arrangement.End) {
                                         Text("TEXT SIZE", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
                                         Spacer(Modifier.width(10.dp))
-                                        TextButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(14) },
-                                            enabled = editorFontSize > 14) { Text("A−") }
+                                        IconButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(14) },
+                                            enabled = editorFontSize > 14) {
+                                            Icon(Icons.Filled.TextDecrease, contentDescription = "Decrease writing text size", tint = Purple)
+                                        }
                                         Text("$editorFontSize sp", color = Starlight, fontSize = 11.sp)
-                                        TextButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(22) },
-                                            enabled = editorFontSize < 22) { Text("A+") }
+                                        IconButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(22) },
+                                            enabled = editorFontSize < 22) {
+                                            Icon(Icons.Filled.TextIncrease, contentDescription = "Increase writing text size", tint = Purple)
+                                        }
                                     }
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         TextButton(onClick = { showWritingReferences = !showWritingReferences }) {
-                                            Text(if (showWritingReferences) "Hide Story Bible references" else "✦ Story Bible references")
+                                            Icon(Icons.Filled.AutoAwesomeMosaic, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(if (showWritingReferences) "Hide Story Bible references" else "Story Bible references")
                                         }
                                         Spacer(Modifier.weight(1f))
                                         Text("${bibleEntries(writingReferenceCategory).size} entries", color = Muted, fontSize = 10.sp)
@@ -1576,6 +1655,14 @@ class MainActivity : ComponentActivity() {
                             }) { Text("Delete chapter", color = Color(0xFFE39AAB)) }
                         },
                         dismissButton = { TextButton(onClick = { pendingDeleteChapterId = null }) { Text("Cancel") } }
+                    )
+                }
+                if (showAboutDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showAboutDialog = false },
+                        title = { Text("Twizted Studio") },
+                        text = { Text("The author's cosmic archive. Private, on-device writing and story organization. Your projects stay on this device unless you choose to export or back them up.") },
+                        confirmButton = { TextButton(onClick = { showAboutDialog = false }) { Text("Close") } }
                     )
                 }
                 if (pendingDeleteBibleEntryId != null) {
