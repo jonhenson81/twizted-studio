@@ -5,6 +5,8 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.provider.OpenableColumns
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.ComponentActivity
@@ -88,6 +90,7 @@ private data class ChapterRevision(val id: String, val createdAt: Long, val edit
 private data class ChapterData(val id: String, val title: String, val body: String = "", val editedBody: String = "", val revisions: List<ChapterRevision> = emptyList(), val targetWordCount: Int = 0, val pov: String = "", val writingStyle: String = "", val tone: String = "", val tense: String = "", val pacing: String = "", val instructions: String = "")
 private data class BibleEntry(val id: String, val title: String, val details: String)
 private data class GlobalCharacter(val id: String, val title: String, val details: String, val createdAt: Long = System.currentTimeMillis())
+private data class LocalModelCandidate(val uri: Uri, val name: String, val sizeBytes: Long, val modifiedAt: Long)
 private data class StudioMessage(val role: String, val content: String, val createdAt: Long = System.currentTimeMillis())
 private fun decodeStudioMessages(raw: String?): List<StudioMessage> = runCatching {
     val array = JSONArray(raw ?: "[]")
@@ -421,6 +424,9 @@ class MainActivity : ComponentActivity() {
                 var saved by remember { mutableStateOf(true) }
                 var ioMessage by remember { mutableStateOf(listOf(initialProjectLoad.error, initialGlobalCharacterLoad.error).filter { it.isNotBlank() }.joinToString(" ")) }
                 var modelPath by remember { mutableStateOf(prefs.getString("model_path", "") ?: "") }
+                var localModelCandidates by remember { mutableStateOf<List<LocalModelCandidate>>(emptyList()) }
+                var localModelSearchQuery by remember { mutableStateOf("") }
+                var modelScanMessage by remember { mutableStateOf("") }
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
                 var aiResultContext by remember { mutableStateOf("") }
@@ -607,35 +613,98 @@ class MainActivity : ComponentActivity() {
                     }
                     pendingBookPdf = null
                 }
-                val modelImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) {
-                        coroutineScope.launch {
-                            aiBusy = true
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val modelDirectory = File(filesDir, "models")
-                                    if (!modelDirectory.exists() && !modelDirectory.mkdirs()) error("Could not create the model folder")
-                                    val displayName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                                    } ?: "selected-model"
-                                    require(displayName.endsWith(".gguf", ignoreCase = true)) { "Choose a GGUF model file." }
-                                    val incoming = File(modelDirectory, "incoming-model.gguf")
+                val importModelUri: (Uri, String?) -> Unit = { uri, suppliedName ->
+                    coroutineScope.launch {
+                        aiBusy = true
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val modelDirectory = File(filesDir, "models")
+                                if (!modelDirectory.exists() && !modelDirectory.mkdirs()) error("Could not create the model folder")
+                                val displayName = suppliedName ?: contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                                } ?: "selected-model.gguf"
+                                require(displayName.endsWith(".gguf", ignoreCase = true)) { "Choose a GGUF model file." }
+                                val incoming = File(modelDirectory, "incoming-model.gguf")
+                                try {
                                     contentResolver.openInputStream(uri)?.use { input ->
                                         FileOutputStream(incoming).use { output -> input.copyTo(output) }
                                     } ?: error("Could not open the selected model")
-                                    require(incoming.length() > 0L) { "The selected model file is empty." }
+                                    require(incoming.length() >= 4L) { "The selected model file is empty or incomplete." }
+                                    val magic = ByteArray(4)
+                                    incoming.inputStream().use { input ->
+                                        require(input.read(magic) == 4 && String(magic, Charsets.US_ASCII) == "GGUF") {
+                                            "This file does not have a valid GGUF header."
+                                        }
+                                    }
                                     nativeReleaseModel()
                                     val destination = File(modelDirectory, "active-model.gguf")
                                     Files.move(incoming.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
                                     destination.absolutePath
+                                } catch (error: Throwable) {
+                                    incoming.delete()
+                                    throw error
                                 }
                             }
-                            result.onSuccess { path ->
-                                modelPath = path
-                                prefs.edit().putString("model_path", path).apply()
-                                aiResult = ""
-                                ioMessage = "Local model imported. It will load when you generate your first response."
-                            }.onFailure { ioMessage = "Model import failed: ${it.localizedMessage ?: "unknown error"}" }
+                        }
+                        result.onSuccess { path ->
+                            modelPath = path
+                            prefs.edit().putString("model_path", path).apply()
+                            aiResult = ""
+                            ioMessage = "Local model ready. It will load when you generate your first response."
+                            modelScanMessage = "Selected model copied into Twizted's private model storage."
+                        }.onFailure { ioMessage = "Model import failed: ${it.localizedMessage ?: "unknown error"}" }
+                        aiBusy = false
+                    }
+                }
+                val modelImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) importModelUri(uri, null)
+                }
+                val modelFolderScanLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+                    if (treeUri != null) {
+                        runCatching {
+                            contentResolver.takePersistableUriPermission(treeUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        coroutineScope.launch {
+                            aiBusy = true
+                            modelScanMessage = "Scanning the selected folder for GGUF models…"
+                            val scan = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val root = DocumentFile.fromTreeUri(this@MainActivity, treeUri)
+                                        ?: error("Could not open the selected folder.")
+                                    val found = mutableListOf<LocalModelCandidate>()
+                                    var visited = 0
+                                    fun walk(directory: DocumentFile, depth: Int) {
+                                        if (depth > 6 || visited >= 10000 || found.size >= 250) return
+                                        directory.listFiles().forEach { child ->
+                                            visited++
+                                            if (visited > 10000) return
+                                            if (child.isDirectory) {
+                                                walk(child, depth + 1)
+                                            } else if (child.isFile && child.name?.endsWith(".gguf", ignoreCase = true) == true) {
+                                                found.add(LocalModelCandidate(
+                                                    child.uri,
+                                                    child.name ?: "Unnamed GGUF model",
+                                                    child.length(),
+                                                    child.lastModified()
+                                                ))
+                                            }
+                                        }
+                                    }
+                                    walk(root, 0)
+                                    found.sortedWith(compareByDescending<LocalModelCandidate> { it.sizeBytes }.thenBy { it.name.lowercase() })
+                                }
+                            }
+                            scan.onSuccess { candidates ->
+                                localModelCandidates = candidates
+                                localModelSearchQuery = ""
+                                modelScanMessage = if (candidates.isEmpty()) {
+                                    "No GGUF models found in that folder. Try selecting Downloads or the folder where your models are stored."
+                                } else {
+                                    "Found ${candidates.size} GGUF model file(s). Select one to copy it into Twizted."
+                                }
+                            }.onFailure { error ->
+                                modelScanMessage = "Device scan failed: ${error.localizedMessage ?: "could not read folder"}"
+                            }
                             aiBusy = false
                         }
                     }
@@ -1420,9 +1489,47 @@ class MainActivity : ComponentActivity() {
                                     Text("✦  THE WRITING ORACLE", color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.25.sp)
                                     Text("Private, on-device writing assistance. Your manuscript stays on this device.", color = Muted, fontSize = 11.sp)
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = { modelImportLauncher.launch(arrayOf("application/octet-stream", "*/*")) }, enabled = !aiBusy) { Text("Import GGUF model") }
-                                        Text(if (modelPath.isBlank()) "No model" else File(modelPath).name,
-                                            color = if (modelPath.isBlank()) Muted else Purple, fontSize = 10.sp, maxLines = 1)
+                                        OutlinedButton(onClick = { modelImportLauncher.launch(arrayOf("application/octet-stream", "*/*")) }, enabled = !aiBusy) { Text("Import GGUF") }
+                                        OutlinedButton(onClick = { modelFolderScanLauncher.launch(null) }, enabled = !aiBusy) { Text("Find on device") }
+                                    }
+                                    Text(if (modelPath.isBlank()) "No model selected" else "Active: ${File(modelPath).name}",
+                                        color = if (modelPath.isBlank()) Muted else Purple, fontSize = 10.sp, maxLines = 1)
+                                    if (modelScanMessage.isNotBlank()) {
+                                        Text(modelScanMessage, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                    }
+                                    if (localModelCandidates.isNotEmpty()) {
+                                        Text("ON-DEVICE MODEL MATCHES (${localModelCandidates.size})",
+                                            color = Starlight, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                        OutlinedTextField(
+                                            value = localModelSearchQuery,
+                                            onValueChange = { localModelSearchQuery = it },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            singleLine = true,
+                                            placeholder = { Text("Filter found models…") },
+                                            colors = fieldColors()
+                                        )
+                                        val matchingModels = localModelCandidates.filter {
+                                            it.name.contains(localModelSearchQuery, ignoreCase = true)
+                                        }
+                                        matchingModels.take(8).forEach { candidate ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().background(Color(0xFF171326), RoundedCornerShape(9.dp)).padding(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(candidate.name, color = Paper, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text(if (candidate.sizeBytes > 0L) "${"%.2f".format(candidate.sizeBytes / 1073741824.0)} GB" else "Size unavailable",
+                                                        color = Muted, fontSize = 9.sp)
+                                                }
+                                                TextButton(onClick = { importModelUri(candidate.uri, candidate.name) }, enabled = !aiBusy) {
+                                                    Text("Use model", color = Purple, fontSize = 10.sp)
+                                                }
+                                            }
+                                        }
+                                        if (matchingModels.size > 8) Text("Showing 8 of ${matchingModels.size} matches. Refine your search to find another model.",
+                                            color = Muted, fontSize = 9.sp)
+                                        if (matchingModels.isEmpty()) Text("No local model matches that filter.", color = Muted, fontSize = 10.sp)
                                     }
                                 }
                             }
