@@ -88,6 +88,16 @@ private data class ChapterRevision(val id: String, val createdAt: Long, val edit
 private data class ChapterData(val id: String, val title: String, val body: String = "", val editedBody: String = "", val revisions: List<ChapterRevision> = emptyList(), val targetWordCount: Int = 0, val pov: String = "", val writingStyle: String = "", val tone: String = "", val tense: String = "", val pacing: String = "", val instructions: String = "")
 private data class BibleEntry(val id: String, val title: String, val details: String)
 private data class GlobalCharacter(val id: String, val title: String, val details: String, val createdAt: Long = System.currentTimeMillis())
+private data class StudioMessage(val role: String, val content: String, val createdAt: Long = System.currentTimeMillis())
+private fun decodeStudioMessages(raw: String?): List<StudioMessage> = runCatching {
+    val array = JSONArray(raw ?: "[]")
+    (0 until array.length()).map { i -> val item = array.getJSONObject(i); StudioMessage(item.optString("role", "assistant"), item.optString("content"), item.optLong("createdAt")) }
+}.getOrDefault(emptyList())
+private fun encodeStudioMessages(items: List<StudioMessage>): String {
+    val array = JSONArray()
+    items.forEach { array.put(JSONObject().put("role", it.role).put("content", it.content).put("createdAt", it.createdAt)) }
+    return array.toString()
+}
 
 private fun decodeGlobalCharacters(raw: String?): List<GlobalCharacter> = runCatching {
     val array = JSONArray(raw ?: "[]")
@@ -307,6 +317,8 @@ class MainActivity : ComponentActivity() {
                 var showAiContextPreview by remember { mutableStateOf(false) }
                 var selectedAiReferenceCategories by remember { mutableStateOf(setOf("Characters", "Locations", "Lore", "Research")) }
                 var aiTaskMode by remember { mutableStateOf("Writing") }
+                var studioPrompt by remember { mutableStateOf("") }
+                var studioMessages by remember { mutableStateOf(decodeStudioMessages(prefs.getString("studio_chat_${projects.first().id}", "[]"))) }
                 var writingReferenceCategory by remember { mutableStateOf("Characters") }
                 var editorFontSize by remember { mutableIntStateOf(prefs.getInt("editor_font_size", 16).coerceIn(14, 22)) }
                 LaunchedEffect(editorFontSize) { prefs.edit().putInt("editor_font_size", editorFontSize).apply() }
@@ -343,6 +355,12 @@ class MainActivity : ComponentActivity() {
                 var draftChapterInstructions by remember { mutableStateOf("") }
                 val screenWidthDp = LocalConfiguration.current.screenWidthDp
                 val wideLayout = screenWidthDp >= 600
+                LaunchedEffect(selectedProjectId) {
+                    studioMessages = decodeStudioMessages(prefs.getString("studio_chat_$selectedProjectId", "[]"))
+                }
+                LaunchedEffect(selectedProjectId, studioMessages) {
+                    prefs.edit().putString("studio_chat_$selectedProjectId", encodeStudioMessages(studioMessages.takeLast(40))).apply()
+                }
                 LaunchedEffect(selectedProjectId, selectedChapterId, activeWritingView) {
                     showFindReplace = false
                     findText = ""
@@ -612,7 +630,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("Library", "Write", "Drafts", "Story Bible", "AI Core").forEach { tab ->
+                        listOf("Library", "Write", "Drafts", "Story Bible", "AI Core", "Ideas").forEach { tab ->
                             val chosen = activeTab == tab
                             Surface(
                                 onClick = { activeTab = tab },
@@ -631,6 +649,7 @@ class MainActivity : ComponentActivity() {
                                             "Write" -> Icons.Filled.Edit
                                             "Story Bible" -> Icons.Filled.AutoAwesomeMosaic
                                             "Drafts" -> Icons.Filled.MenuBook
+                                            "Ideas" -> Icons.Filled.AutoAwesome
                                             else -> Icons.Filled.AutoAwesome
                                         },
                                         contentDescription = "$tab tab",
@@ -1603,6 +1622,100 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                             }
+                        }
+                        "Ideas" -> {
+                            Surface(color = Color(0xFF211833), shape = RoundedCornerShape(19.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("✦  IDEAS & DEVELOPMENT STUDIO", color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
+                                    Text("A separate planning room for this book. Brainstorm, test ideas, develop characters and outline changes without silently changing your manuscript or Story Bible.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                                    Text("CURRENT BOOK", color = Purple, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Text(project.title, color = Paper, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                    Text("${studioMessages.count { it.role == "user" }} prompts  •  Private on-device session", color = Muted, fontSize = 10.sp)
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Text("DEVELOPMENT CONVERSATION", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                TextButton(onClick = { studioMessages = emptyList(); studioPrompt = "" }, enabled = !aiBusy) { Text("New chat") }
+                            }
+                            if (studioMessages.isEmpty()) {
+                                Surface(color = Color(0xFF171326), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text("What are we building?", color = Starlight, fontWeight = FontWeight.SemiBold)
+                                        Text("Explore plot directions, chapter structure, character arcs, worldbuilding, pacing, themes, or a book-wide revision plan. Discussion stays separate until you choose to carry an idea into the writing workflow.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                                    }
+                                }
+                            }
+                            studioMessages.forEach { message ->
+                                val isUser = message.role == "user"
+                                Surface(color = if (isUser) Color(0xFF33264B) else Color(0xFF171326), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text(if (isUser) "AUTHOR" else "IDEAS STUDIO", color = if (isUser) Starlight else Purple, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                        Text(message.content, color = Paper, fontSize = 13.sp, lineHeight = 19.sp)
+                                        if (!isUser) {
+                                            TextButton(onClick = {
+                                                aiPrompt = "Use this development direction as guidance for the selected writing task. Do not change canon beyond the instructions I give in the Writing Oracle.\\n\\n" + message.content
+                                                activeTab = "AI Core"
+                                                aiTaskMode = "Writing"
+                                                ioMessage = "Development notes transferred to the Writing Oracle prompt. Review and edit before generating."
+                                            }, enabled = !aiBusy) { Text("Send to Writing Oracle") }
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedTextField(value = studioPrompt, onValueChange = { studioPrompt = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 180.dp),
+                                label = { Text("Your idea, question, or development request") },
+                                placeholder = { Text("Example: Help me strengthen the midpoint and make the character's choice feel inevitable…") },
+                                minLines = 3, colors = fieldColors())
+                            Button(onClick = {
+                                val userText = studioPrompt.trim()
+                                if (modelPath.isBlank()) ioMessage = "Import a GGUF model in AI Core before using Ideas Studio."
+                                else if (userText.isBlank()) ioMessage = "Write an idea or question first."
+                                else {
+                                    val projectSnapshot = project
+                                    val chapterSnapshot = chapter
+                                    val historySnapshot = studioMessages.takeLast(8)
+                                    studioMessages = studioMessages + StudioMessage("user", userText)
+                                    studioPrompt = ""
+                                    aiBusy = true
+                                    coroutineScope.launch {
+                                        val request = buildString {
+                                            appendLine("ROLE: You are the author's private book-development partner inside Twizted Studio.")
+                                            appendLine("PURPOSE: Brainstorm, critique, plan, and help develop this book. Do not write a full chapter unless explicitly requested.")
+                                            appendLine("BOUNDARIES: Discussion only. Never claim that you changed the manuscript, chapter records, Story Bible, or settings. Present proposed changes as suggestions for the author to review. Preserve established canon; label speculative ideas clearly.")
+                                            appendLine("BOOK: ${projectSnapshot.title}")
+                                            if (projectSnapshot.genre.isNotBlank()) appendLine("GENRE: ${projectSnapshot.genre}")
+                                            if (projectSnapshot.synopsis.isNotBlank()) appendLine("SYNOPSIS: ${projectSnapshot.synopsis.take(1800)}")
+                                            if (projectSnapshot.notes.isNotBlank()) appendLine("AUTHOR NOTES: ${projectSnapshot.notes.take(1400)}")
+                                            appendLine("WRITING DEFAULTS: style=${projectSnapshot.writingStyle}; tone=${projectSnapshot.tone}; POV=${projectSnapshot.pov}; tense=${projectSnapshot.tense}; pacing=${projectSnapshot.pacing}; target chapters=${projectSnapshot.targetChapterCount}; target words=${projectSnapshot.targetWordCount}.")
+                                            chapterSnapshot?.let { current ->
+                                                appendLine("SELECTED CHAPTER: ${current.title}")
+                                                appendLine("CHAPTER EXCERPT: ${(current.editedBody.ifBlank { current.body }).take(2200)}")
+                                            }
+                                            listOf("Characters" to projectSnapshot.characterEntries, "Locations" to projectSnapshot.locationEntries, "Lore" to projectSnapshot.loreEntries).forEach { (category, entries) ->
+                                                if (entries.isNotEmpty()) {
+                                                    appendLine("STORY BIBLE — $category:")
+                                                    entries.take(5).forEach { entry -> appendLine("${entry.title}: ${entry.details.take(450)}") }
+                                                }
+                                            }
+                                            historySnapshot.forEach { message -> appendLine("${if (message.role == "user") "AUTHOR" else "DEVELOPMENT PARTNER"}: ${message.content.take(1000)}") }
+                                            appendLine("AUTHOR'S CURRENT REQUEST: $userText")
+                                            appendLine("Respond with practical, clearly structured ideas. For a broad revision, outline scope, affected chapters or story-bible areas, continuity risks, and a safe review sequence. Ask at most one essential clarifying question.")
+                                        }
+                                        val generated = withContext(Dispatchers.IO) {
+                                            runCatching { nativeGenerate(modelPath, request, 256, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
+                                                .getOrElse { "AI Core error: " + (it.localizedMessage ?: "generation failed") }
+                                        }
+                                        if (selectedProjectId == projectSnapshot.id) studioMessages = studioMessages + StudioMessage("assistant", generated)
+                                        else ioMessage = "Ideas Studio finished for another book. Reopen that book to review its saved conversation."
+                                        aiBusy = false
+                                    }
+                                }
+                            }, enabled = !aiBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) {
+                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text(if (aiBusy) "Thinking…" else "Discuss with Ideas Studio")
+                            }
+                            Text("Ideas Studio is a planning conversation, not an automatic editor. Nothing in your book changes unless you deliberately move approved guidance into a writing or editing action.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                         }
                         else -> {
                             Text(project.title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
