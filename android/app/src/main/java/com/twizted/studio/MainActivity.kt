@@ -853,29 +853,33 @@ class MainActivity : ComponentActivity() {
                                 }
                                 if (activeWritingView != "Preview") {
                                     Row(
-                                        Modifier.fillMaxWidth().background(Panel.copy(alpha = 0.72f), RoundedCornerShape(12.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+                                        Modifier.fillMaxWidth().background(Panel.copy(alpha = 0.72f), RoundedCornerShape(12.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        IconButton(onClick = {
+                                        TextButton(onClick = {
                                             val current = if (activeWritingView == "Edited") chapter.editedBody else chapter.body
                                             if (current.isNotBlank()) {
                                                 val revision = ChapterRevision("revision-${System.currentTimeMillis()}", System.currentTimeMillis(), activeWritingView == "Edited", current)
                                                 updateChapter { it.copy(revisions = (it.revisions + revision).takeLast(30)) }
                                                 ioMessage = "Chapter version saved."
                                             } else ioMessage = "Write some text before saving a version."
-                                        }) {
-                                            Icon(Icons.Filled.Save, contentDescription = "Save chapter version", tint = Purple)
+                                        }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 5.dp)) {
+                                            Icon(Icons.Filled.Save, contentDescription = null, tint = Purple, modifier = Modifier.size(17.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Save version", fontSize = 11.sp, color = Starlight, maxLines = 1)
                                         }
-                                        IconButton(onClick = {
+                                        TextButton(onClick = {
                                             revisionChoices = chapter.revisions.filter { it.edited == (activeWritingView == "Edited") }.sortedByDescending { it.createdAt }
                                             showRevisionDialog = true
-                                        }) {
-                                            Icon(Icons.Filled.History, contentDescription = "Open version history", tint = Purple)
+                                        }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 5.dp)) {
+                                            Icon(Icons.Filled.History, contentDescription = null, tint = Purple, modifier = Modifier.size(17.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("History", fontSize = 11.sp, color = Starlight, maxLines = 1)
                                         }
                                         Spacer(Modifier.weight(1f))
-                                        Text("${chapter.revisions.count { it.edited == (activeWritingView == "Edited") }} saved versions",
-                                            color = Muted, fontSize = 10.sp)
+                                        Text("${chapter.revisions.count { it.edited == (activeWritingView == "Edited") }} saved",
+                                            color = Muted, fontSize = 10.sp, maxLines = 1)
                                     }
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         if (activeWritingView == "Manuscript") {
