@@ -1028,21 +1028,36 @@ class MainActivity : ComponentActivity() {
                                         Text("CONTEXT PREVIEW", color = Starlight, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                         Text("Book details: synopsis ${minOf(project.synopsis.length, 500)}/500 chars • notes ${minOf(project.notes.length, 600)}/600 chars",
                                             color = Muted, fontSize = 10.sp)
-                                        Text("Active chapter: ${if (previewChapterIndex >= 0) "Chapter ${previewChapterIndex + 1}" else "not selected"} • $activeWritingView • ${minOf(previewActiveDraft.length, if (aiTaskMode == "Continuity check") 5000 else 2200)} chars included${if (previewActiveDraft.length > if (aiTaskMode == "Continuity check") 5000 else 2200) " (ending excerpt only)" else ""}",
+                                        if (project.synopsis.isNotBlank()) Text("Synopsis sample: ${project.synopsis.take(180)}${if (project.synopsis.length > 180) "…" else ""}",
+                                            color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                        if (project.notes.isNotBlank()) Text("Notes sample: ${project.notes.take(180)}${if (project.notes.length > 180) "…" else ""}",
+                                            color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                        val activePreviewLimit = if (aiTaskMode == "Continuity check") 5000 else 2200
+                                        val activePreviewExcerpt = previewActiveDraft.takeLast(activePreviewLimit)
+                                        Text("Active chapter: ${if (previewChapterIndex >= 0) "Chapter ${previewChapterIndex + 1}" else "not selected"} • $activeWritingView • ${activePreviewExcerpt.length} chars included${if (previewActiveDraft.length > activePreviewLimit) " (ending excerpt only)" else ""}",
                                             color = Paper, fontSize = 11.sp)
+                                        if (activePreviewExcerpt.isNotBlank()) Text("Included ending sample: …${activePreviewExcerpt.takeLast(240)}",
+                                            color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                                         Text("Earlier chapters: ${previewPreviousChapters.size} excerpt(s) • ${previewPreviousChapters.sumOf { it.third.length }} chars",
                                             color = Paper, fontSize = 11.sp)
                                         previewPreviousChapters.forEach { (number, title, excerpt) ->
                                             Text("• Chapter $number — $title (${excerpt.length} chars)", color = Muted, fontSize = 10.sp)
+                                            Text("  Included ending sample: …${excerpt.takeLast(180)}", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                                         }
                                         Text("Story Bible: ${previewReferences.size}/8 selected entries", color = Paper, fontSize = 11.sp)
                                         previewReferences.forEach { (category, entry) ->
-                                            Text("• $category / ${entry.title} (${minOf(entry.details.length, if (aiTaskMode == "Continuity check") 260 else 180)} chars)",
+                                            val includedDetails = entry.details.take(if (aiTaskMode == "Continuity check") 260 else 180)
+                                            Text("• $category / ${entry.title} (${includedDetails.length} chars)",
                                                 color = Muted, fontSize = 10.sp)
+                                            if (includedDetails.isNotBlank()) Text("  Included sample: ${includedDetails.take(180)}${if (includedDetails.length > 180) "…" else ""}",
+                                                color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                                         }
-                                        Text("Alternate version: ${minOf(previewAlternateDraft.length, 700)} chars${if (previewAlternateDraft.length > 700) " (ending excerpt only)" else ""}",
+                                        val alternatePreviewExcerpt = previewAlternateDraft.takeLast(700)
+                                        Text("Alternate version: ${alternatePreviewExcerpt.length} chars${if (previewAlternateDraft.length > 700) " (ending excerpt only)" else ""}",
                                             color = Paper, fontSize = 11.sp)
-                                        Text("Your ${if (aiTaskMode == "Continuity check") "analysis focus" else "writing prompt"} is also included. The preview shows source coverage and excerpt sizes, not the full prompt text.",
+                                        if (alternatePreviewExcerpt.isNotBlank()) Text("Included ending sample: …${alternatePreviewExcerpt.takeLast(180)}",
+                                            color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                        Text("Your ${if (aiTaskMode == "Continuity check") "analysis focus" else "writing prompt"} is also included. Samples are shortened for display; the counts above show the full amount sent for each source.",
                                             color = Muted, fontSize = 10.sp)
                                     }
                                 }
