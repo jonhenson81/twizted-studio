@@ -51,16 +51,14 @@ jobs:
           TWIZTED_KEY_PASSWORD: ${{ secrets.TWIZTED_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "$TWIZTED_KEYSTORE_BASE64" ]; then
-            echo "::warning::Persistent signing is not configured. This APK uses a temporary debug certificate and may not update an installed build."
-            exit 0
-          fi
+          test -n "$TWIZTED_KEYSTORE_BASE64" || { echo "::error::Persistent signing secret is required; refusing to create an un-updatable APK."; exit 1; }
           test -n "$TWIZTED_KEYSTORE_PASSWORD"
           test -n "$TWIZTED_KEY_ALIAS"
           test -n "$TWIZTED_KEY_PASSWORD"
           mkdir -p "$RUNNER_TEMP/twizted-signing"
           printf '%s' "$TWIZTED_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/twizted-signing/upload.p12"
           test -s "$RUNNER_TEMP/twizted-signing/upload.p12"
+          keytool -list -keystore "$RUNNER_TEMP/twizted-signing/upload.p12" -storetype PKCS12 -storepass "$TWIZTED_KEYSTORE_PASSWORD" -alias "$TWIZTED_KEY_ALIAS" >/dev/null
           {
             echo "TWIZTED_KEYSTORE_PATH=$RUNNER_TEMP/twizted-signing/upload.p12"
             echo "TWIZTED_KEYSTORE_PASSWORD=$TWIZTED_KEYSTORE_PASSWORD"
@@ -71,6 +69,25 @@ jobs:
       - name: Build Debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK uses persistent signing key
+        env:
+          TWIZTED_KEYSTORE_PATH: ${{ runner.temp }}/twizted-signing/upload.p12
+          TWIZTED_KEYSTORE_PASSWORD: ${{ secrets.TWIZTED_KEYSTORE_PASSWORD }}
+          TWIZTED_KEY_ALIAS: ${{ secrets.TWIZTED_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          APK="$(find android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          EXPECTED="$(keytool -list -v -keystore "$TWIZTED_KEYSTORE_PATH" -storetype PKCS12 -storepass "$TWIZTED_KEYSTORE_PASSWORD" -alias "$TWIZTED_KEY_ALIAS" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          ACTUAL="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | sed -n 's/^[[:space:]]*Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$EXPECTED"
+          test -n "$ACTUAL"
+          if [ "$EXPECTED" != "$ACTUAL" ]; then
+            echo "::error::APK certificate does not match the persistent upload key."
+            exit 1
+          fi
+          echo "Verified APK signer matches the persistent upload key."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
