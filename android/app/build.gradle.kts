@@ -15,6 +15,7 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared", "-DANDROID_PLATFORM=android-28") } }
     }
+    // Stable signing variables are supplied only by GitHub Actions secrets.
     val stableKeystorePath = System.getenv("TWIZTED_KEYSTORE_PATH")
     val stableKeystorePassword = System.getenv("TWIZTED_KEYSTORE_PASSWORD")
     val stableKeyAlias = System.getenv("TWIZTED_KEY_ALIAS")
