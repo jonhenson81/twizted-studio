@@ -258,7 +258,7 @@ class MainActivity : ComponentActivity() {
                     findText = ""
                     replaceText = ""
                 }
-                LaunchedEffect(selectedProjectId, selectedChapterId) {
+                LaunchedEffect(selectedProjectId, selectedChapterId, activeWritingView) {
                     aiResult = ""
                     showAiReplaceConfirm = false
                 }
