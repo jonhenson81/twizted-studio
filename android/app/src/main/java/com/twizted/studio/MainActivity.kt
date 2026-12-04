@@ -454,6 +454,7 @@ class MainActivity : ComponentActivity() {
                 var aiTaskMode by remember { mutableStateOf("Writing") }
                 var studioPrompt by remember { mutableStateOf("") }
                 var studioMessages by remember { mutableStateOf(decodeStudioMessages(prefs.getString("studio_chat_${projects.first().id}", "[]"))) }
+                var studioChatLoadedForProject by remember { mutableStateOf(projects.first().id) }
                 var pendingWorkspaceBackup by remember { mutableStateOf<WorkspaceBackup?>(null) }
                 var writingReferenceCategory by remember { mutableStateOf("Characters") }
                 var editorFontSize by remember { mutableIntStateOf(prefs.getInt("editor_font_size", 16).coerceIn(14, 22)) }
@@ -493,9 +494,12 @@ class MainActivity : ComponentActivity() {
                 val wideLayout = screenWidthDp >= 600
                 LaunchedEffect(selectedProjectId) {
                     studioMessages = decodeStudioMessages(prefs.getString("studio_chat_$selectedProjectId", "[]"))
+                    studioChatLoadedForProject = selectedProjectId
                 }
-                LaunchedEffect(selectedProjectId, studioMessages) {
-                    prefs.edit().putString("studio_chat_$selectedProjectId", encodeStudioMessages(studioMessages.takeLast(40))).apply()
+                LaunchedEffect(selectedProjectId, studioMessages, studioChatLoadedForProject) {
+                    if (studioChatLoadedForProject == selectedProjectId) {
+                        prefs.edit().putString("studio_chat_$selectedProjectId", encodeStudioMessages(studioMessages.takeLast(40))).apply()
+                    }
                 }
                 LaunchedEffect(selectedProjectId, selectedChapterId, activeWritingView) {
                     showFindReplace = false
@@ -2245,7 +2249,8 @@ class MainActivity : ComponentActivity() {
                         text = { Text("“${deletingProject?.title ?: "This book"}” and all of its chapters and notes will be removed from this device. This cannot be undone. Export a backup first if you may need it later.") },
                         confirmButton = {
                             TextButton(onClick = {
-                                val remaining = projects.filterNot { it.id == pendingDeleteProjectId }
+                                val deletedProjectId = pendingDeleteProjectId
+                                val remaining = projects.filterNot { it.id == deletedProjectId }
                                 if (remaining.isNotEmpty()) {
                                     projects = remaining
                                     if (selectedProjectId == pendingDeleteProjectId) {
@@ -2253,6 +2258,7 @@ class MainActivity : ComponentActivity() {
                                         selectedChapterId = remaining.first().chapters.firstOrNull()?.id.orEmpty()
                                     }
                                 }
+                                if (deletedProjectId != null) prefs.edit().remove("studio_chat_$deletedProjectId").apply()
                                 pendingDeleteProjectId = null
                             }) { Text("Delete book", color = Color(0xFFE39AAB)) }
                         },
