@@ -265,6 +265,7 @@ class MainActivity : ComponentActivity() {
                 var showExportMenu by remember { mutableStateOf(false) }
                 var showAppMenu by remember { mutableStateOf(false) }
                 var showAboutDialog by remember { mutableStateOf(false) }
+                var showWritingPreferences by remember { mutableStateOf(false) }
                 var focusWritingMode by remember { mutableStateOf(false) }
                 var showWritingReferences by remember { mutableStateOf(false) }
                 var showAiContextPreview by remember { mutableStateOf(false) }
@@ -486,11 +487,17 @@ class MainActivity : ComponentActivity() {
                                 Text(if (saved) "SAVED" else "SAVING", color = Purple, fontSize = 10.sp)
                             }
                         }
+                        IconButton(onClick = { showWritingPreferences = true }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Writing preferences", tint = Starlight)
+                        }
                         Box {
                             IconButton(onClick = { showAppMenu = true }) {
                                 Icon(Icons.Filled.MoreVert, contentDescription = "Open studio menu", tint = Starlight)
                             }
                             DropdownMenu(expanded = showAppMenu, onDismissRequest = { showAppMenu = false }) {
+                                DropdownMenuItem(text = { Text("Writing preferences") },
+                                    leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                                    onClick = { showAppMenu = false; showWritingPreferences = true })
                                 DropdownMenuItem(text = { Text("Book details") },
                                     leadingIcon = { Icon(Icons.Filled.MenuBook, null) },
                                     onClick = { showAppMenu = false; showProjectDetails = true })
@@ -1732,6 +1739,36 @@ class MainActivity : ComponentActivity() {
                             }) { Text("Delete chapter", color = Color(0xFFE39AAB)) }
                         },
                         dismissButton = { TextButton(onClick = { pendingDeleteChapterId = null }) { Text("Cancel") } }
+                    )
+                }
+                if (showWritingPreferences) {
+                    AlertDialog(
+                        onDismissRequest = { showWritingPreferences = false },
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Settings, null, tint = Purple)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Writing preferences")
+                            }
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Manuscript text size", color = Paper, fontWeight = FontWeight.SemiBold)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    OutlinedButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(14) },
+                                        enabled = editorFontSize > 14) {
+                                        Icon(Icons.Filled.TextDecrease, null)
+                                    }
+                                    Text("$editorFontSize sp", color = Starlight, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                                    OutlinedButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(22) },
+                                        enabled = editorFontSize < 22) {
+                                        Icon(Icons.Filled.TextIncrease, null)
+                                    }
+                                }
+                                Text("This preference is saved on this device and also appears in the writing screen.", color = Muted, fontSize = 11.sp)
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showWritingPreferences = false }) { Text("Done") } }
                     )
                 }
                 if (showAboutDialog) {
