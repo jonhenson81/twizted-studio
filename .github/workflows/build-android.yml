@@ -44,7 +44,6 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Prepare persistent APK signing
-        if: ${{ secrets.TWIZTED_KEYSTORE_BASE64 != '' }}
         env:
           TWIZTED_KEYSTORE_BASE64: ${{ secrets.TWIZTED_KEYSTORE_BASE64 }}
           TWIZTED_KEYSTORE_PASSWORD: ${{ secrets.TWIZTED_KEYSTORE_PASSWORD }}
@@ -52,6 +51,13 @@ jobs:
           TWIZTED_KEY_PASSWORD: ${{ secrets.TWIZTED_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          if [ -z "$TWIZTED_KEYSTORE_BASE64" ]; then
+            echo "::warning::Persistent signing is not configured. This APK uses a temporary debug certificate and may not update an installed build."
+            exit 0
+          fi
+          test -n "$TWIZTED_KEYSTORE_PASSWORD"
+          test -n "$TWIZTED_KEY_ALIAS"
+          test -n "$TWIZTED_KEY_PASSWORD"
           mkdir -p "$RUNNER_TEMP/twizted-signing"
           printf '%s' "$TWIZTED_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/twizted-signing/upload.p12"
           test -s "$RUNNER_TEMP/twizted-signing/upload.p12"
@@ -61,10 +67,6 @@ jobs:
             echo "TWIZTED_KEY_ALIAS=$TWIZTED_KEY_ALIAS"
             echo "TWIZTED_KEY_PASSWORD=$TWIZTED_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
-
-      - name: Warn when persistent signing is not configured
-        if: ${{ secrets.TWIZTED_KEYSTORE_BASE64 == '' }}
-        run: echo "::warning::Persistent signing is not configured. This APK uses a temporary debug certificate and may not update an installed build."
 
       - name: Build Debug APK
         working-directory: android
