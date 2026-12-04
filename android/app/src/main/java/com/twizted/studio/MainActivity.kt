@@ -612,7 +612,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("Library", "Write", "Story Bible", "AI Core").forEach { tab ->
+                        listOf("Library", "Write", "Drafts", "Story Bible", "AI Core").forEach { tab ->
                             val chosen = activeTab == tab
                             Surface(
                                 onClick = { activeTab = tab },
@@ -630,6 +630,7 @@ class MainActivity : ComponentActivity() {
                                             "Library" -> Icons.Filled.Book
                                             "Write" -> Icons.Filled.Edit
                                             "Story Bible" -> Icons.Filled.AutoAwesomeMosaic
+                                            "Drafts" -> Icons.Filled.MenuBook
                                             else -> Icons.Filled.AutoAwesome
                                         },
                                         contentDescription = "$tab tab",
@@ -1181,6 +1182,64 @@ class MainActivity : ComponentActivity() {
                                     if (project.chapters.size > 1) TextButton(onClick = {
                                         pendingDeleteChapterId = chapter.id
                                     }) { Text("Delete", color = Color(0xFFE39AAB)) }
+                                }
+                            }
+                        }
+                        "Drafts" -> {
+                            Text("✧  THE DRAFT VAULT", color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.25.sp)
+                            Text("Browse, compare, restore, and transfer the different versions of your books.", color = Muted, fontSize = 11.sp)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                projects.forEach { item ->
+                                    FilterChip(selected = item.id == selectedProjectId, onClick = {
+                                        selectedProjectId = item.id
+                                        selectedChapterId = item.chapters.firstOrNull()?.id.orEmpty()
+                                    }, label = { Text(item.title, maxLines = 1) })
+                                }
+                            }
+                            val draftBook = projects.firstOrNull { it.id == selectedProjectId } ?: projects.first()
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = {
+                                    pendingBookExport = buildBookText(draftBook, false)
+                                    val safe = draftBook.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
+                                    bookExportLauncher.launch("$safe-manuscript.txt")
+                                }, modifier = Modifier.weight(1f)) { Text("Export manuscript", fontSize = 10.sp) }
+                                OutlinedButton(onClick = {
+                                    pendingBookExport = buildBookText(draftBook, true)
+                                    val safe = draftBook.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
+                                    bookExportLauncher.launch("$safe-edited.txt")
+                                }, modifier = Modifier.weight(1f)) { Text("Export edited", fontSize = 10.sp) }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = {
+                                    pendingBookEpub = draftBook to false
+                                    val safe = draftBook.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
+                                    bookEpubExportLauncher.launch("$safe-manuscript.epub")
+                                }, modifier = Modifier.weight(1f)) { Text("EPUB", fontSize = 11.sp) }
+                                OutlinedButton(onClick = {
+                                    pendingBookPdf = draftBook to false
+                                    val safe = draftBook.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "book" }
+                                    bookPdfExportLauncher.launch("$safe-manuscript.pdf")
+                                }, modifier = Modifier.weight(1f)) { Text("PDF", fontSize = 11.sp) }
+                                OutlinedButton(onClick = { backupExportLauncher.launch("TwiztedStudio-Backup.json") }, modifier = Modifier.weight(1f)) { Text("Transfer backup", fontSize = 10.sp) }
+                            }
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Text("${draftBook.title}  ·  ${draftBook.chapters.size} chapters", color = Paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                draftBook.chapters.forEachIndexed { index, item ->
+                                    Surface(color = Color(0xE6191428), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Text("${index + 1}. ${item.title}", color = Paper, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                            Text("Manuscript: ${wordCount(item.body)} words  ·  Edited: ${wordCount(item.editedBody)} words  ·  History: ${item.revisions.size}", color = Muted, fontSize = 10.sp)
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                TextButton(onClick = { selectedChapterId = item.id; activeWritingView = "Manuscript"; activeTab = "Write" }, modifier = Modifier.weight(1f)) { Text("Original") }
+                                                TextButton(onClick = { selectedChapterId = item.id; activeWritingView = "Edited"; activeTab = "Write" }, modifier = Modifier.weight(1f)) { Text("Edited") }
+                                                TextButton(onClick = {
+                                                    selectedChapterId = item.id
+                                                    revisionChoices = item.revisions.sortedByDescending { it.createdAt }
+                                                    showRevisionDialog = true
+                                                }, modifier = Modifier.weight(1f)) { Text("History (${item.revisions.size})") }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
