@@ -99,10 +99,30 @@ private fun encodeStudioMessages(items: List<StudioMessage>): String {
     return array.toString()
 }
 
-private fun decodeGlobalCharacters(raw: String?): List<GlobalCharacter> = runCatching {
+private data class GlobalCharacterLoadResult(val characters: List<GlobalCharacter>, val canAutosave: Boolean, val error: String = "")
+
+private fun decodeGlobalCharacters(raw: String?): List<GlobalCharacter> {
     val array = JSONArray(raw ?: "[]")
-    (0 until array.length()).map { i -> val item = array.getJSONObject(i); GlobalCharacter(item.optString("id", "global-$i"), item.optString("title", "Untitled character"), item.optString("details"), item.optLong("createdAt")) }
-}.getOrDefault(emptyList())
+    val ids = mutableSetOf<String>()
+    return (0 until array.length()).map { i ->
+        val item = array.getJSONObject(i)
+        val id = item.optString("id").trim()
+        val title = item.optString("title").trim()
+        require(id.isNotBlank()) { "Global character ${i + 1} is missing its ID." }
+        require(title.isNotBlank()) { "Global character ${i + 1} is missing its name." }
+        require(ids.add(id)) { "Duplicate global character ID: $id." }
+        GlobalCharacter(id, title, item.optString("details"), item.optLong("createdAt"))
+    }
+}
+
+private fun loadGlobalCharactersSafely(raw: String?): GlobalCharacterLoadResult {
+    if (raw.isNullOrBlank()) return GlobalCharacterLoadResult(emptyList(), true)
+    return runCatching { decodeGlobalCharacters(raw) }.fold(
+        onSuccess = { GlobalCharacterLoadResult(it, true) },
+        onFailure = { error -> GlobalCharacterLoadResult(emptyList(), false,
+            "The global character collection could not be read. Its original data is preserved. Import a valid full-workspace backup to recover it. Details: ${error.localizedMessage ?: "invalid saved data"}") }
+    )
+}
 
 private fun encodeGlobalCharacters(items: List<GlobalCharacter>): String {
     val array = JSONArray()
@@ -304,9 +324,15 @@ class MainActivity : ComponentActivity() {
                 val initialProjectLoad = remember { loadProjectsSafely(prefs.getString("projects_json", null), prefs) }
                 var projects by remember { mutableStateOf(initialProjectLoad.projects) }
                 var projectDataSafeToSave by remember { mutableStateOf(initialProjectLoad.canAutosave) }
-                var globalCharacters by remember { mutableStateOf(decodeGlobalCharacters(prefs.getString("global_characters_json", "[]"))) }
+                val initialGlobalCharacterLoad = remember { loadGlobalCharactersSafely(prefs.getString("global_characters_json", null)) }
+                var globalCharacters by remember { mutableStateOf(initialGlobalCharacterLoad.characters) }
+                var globalCharactersSafeToSave by remember { mutableStateOf(initialGlobalCharacterLoad.canAutosave) }
                 var showGlobalCharacters by remember { mutableStateOf(false) }
-                LaunchedEffect(globalCharacters) { withContext(Dispatchers.IO) { prefs.edit().putString("global_characters_json", encodeGlobalCharacters(globalCharacters)).commit() } }
+                LaunchedEffect(globalCharacters, globalCharactersSafeToSave) {
+                    if (globalCharactersSafeToSave) withContext(Dispatchers.IO) {
+                        prefs.edit().putString("global_characters_json", encodeGlobalCharacters(globalCharacters)).commit()
+                    }
+                }
                 var selectedProjectId by remember { mutableStateOf(projects.first().id) }
                 var selectedChapterId by remember { mutableStateOf(projects.first().chapters.firstOrNull()?.id.orEmpty()) }
                 var showChapterPicker by remember { mutableStateOf(false) }
@@ -317,7 +343,7 @@ class MainActivity : ComponentActivity() {
                 var activeWritingView by remember { mutableStateOf("Manuscript") }
                 var librarySearchQuery by remember { mutableStateOf("") }
                 var saved by remember { mutableStateOf(true) }
-                var ioMessage by remember { mutableStateOf(initialProjectLoad.error) }
+                var ioMessage by remember { mutableStateOf(listOf(initialProjectLoad.error, initialGlobalCharacterLoad.error).filter { it.isNotBlank() }.joinToString(" ")) }
                 var modelPath by remember { mutableStateOf(prefs.getString("model_path", "") ?: "") }
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
