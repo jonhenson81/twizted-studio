@@ -1,6 +1,7 @@
 #include "llama.h"
 #include <jni.h>
 #include <algorithm>
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -10,6 +11,94 @@ namespace {
     llama_model * g_model = nullptr;
     std::string g_model_path;
     bool g_backend_ready = false;
+
+    void append_utf8(std::string & output, std::uint32_t codepoint) {
+        if (codepoint <= 0x7F) {
+            output.push_back(static_cast<char>(codepoint));
+        } else if (codepoint <= 0x7FF) {
+            output.push_back(static_cast<char>(0xC0 | (codepoint >> 6)));
+            output.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+        } else if (codepoint <= 0xFFFF) {
+            output.push_back(static_cast<char>(0xE0 | (codepoint >> 12)));
+            output.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
+            output.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+        } else {
+            output.push_back(static_cast<char>(0xF0 | (codepoint >> 18)));
+            output.push_back(static_cast<char>(0x80 | ((codepoint >> 12) & 0x3F)));
+            output.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
+            output.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+        }
+    }
+
+    std::string from_java_string(JNIEnv * env, jstring value) {
+        std::string output;
+        const jsize length = env->GetStringLength(value);
+        const jchar * chars = env->GetStringChars(value, nullptr);
+        if (!chars) return output;
+        for (jsize i = 0; i < length; ++i) {
+            std::uint32_t codepoint = chars[i];
+            if (codepoint >= 0xD800 && codepoint <= 0xDBFF) {
+                if (i + 1 < length && chars[i + 1] >= 0xDC00 && chars[i + 1] <= 0xDFFF) {
+                    codepoint = 0x10000 + ((codepoint - 0xD800) << 10) + (chars[++i] - 0xDC00);
+                } else {
+                    codepoint = 0xFFFD;
+                }
+            } else if (codepoint >= 0xDC00 && codepoint <= 0xDFFF) {
+                codepoint = 0xFFFD;
+            }
+            append_utf8(output, codepoint);
+        }
+        env->ReleaseStringChars(value, chars);
+        return output;
+    }
+
+    jstring to_java_string(JNIEnv * env, const std::string & value) {
+        std::vector<jchar> output;
+        for (std::size_t i = 0; i < value.size();) {
+            const auto first = static_cast<unsigned char>(value[i]);
+            std::uint32_t codepoint = 0xFFFD;
+            std::size_t length = 1;
+            if (first <= 0x7F) {
+                codepoint = first;
+            } else if (first >= 0xC2 && first <= 0xDF && i + 1 < value.size()) {
+                const auto second = static_cast<unsigned char>(value[i + 1]);
+                if ((second & 0xC0) == 0x80) {
+                    codepoint = ((first & 0x1F) << 6) | (second & 0x3F);
+                    length = 2;
+                }
+            } else if (first >= 0xE0 && first <= 0xEF && i + 2 < value.size()) {
+                const auto second = static_cast<unsigned char>(value[i + 1]);
+                const auto third = static_cast<unsigned char>(value[i + 2]);
+                if ((second & 0xC0) == 0x80 && (third & 0xC0) == 0x80 &&
+                    (first != 0xE0 || second >= 0xA0) &&
+                    (first != 0xED || second < 0xA0)) {
+                    codepoint = ((first & 0x0F) << 12) | ((second & 0x3F) << 6) | (third & 0x3F);
+                    length = 3;
+                }
+            } else if (first >= 0xF0 && first <= 0xF4 && i + 3 < value.size()) {
+                const auto second = static_cast<unsigned char>(value[i + 1]);
+                const auto third = static_cast<unsigned char>(value[i + 2]);
+                const auto fourth = static_cast<unsigned char>(value[i + 3]);
+                if ((second & 0xC0) == 0x80 && (third & 0xC0) == 0x80 &&
+                    (fourth & 0xC0) == 0x80 &&
+                    (first != 0xF0 || second >= 0x90) &&
+                    (first != 0xF4 || second <= 0x8F)) {
+                    codepoint = ((first & 0x07) << 18) | ((second & 0x3F) << 12) |
+                        ((third & 0x3F) << 6) | (fourth & 0x3F);
+                    length = 4;
+                }
+            }
+            i += length;
+            if (codepoint <= 0xFFFF) {
+                output.push_back(static_cast<jchar>(codepoint));
+            } else {
+                codepoint -= 0x10000;
+                output.push_back(static_cast<jchar>(0xD800 + (codepoint >> 10)));
+                output.push_back(static_cast<jchar>(0xDC00 + (codepoint & 0x3FF)));
+            }
+        }
+        return env->NewString(output.empty() ? nullptr : output.data(), static_cast<jsize>(output.size()));
+    }
 
     void set_batch(llama_batch_ext * batch, const llama_token * tokens, int32_t count, llama_pos start) {
         llama_batch_ext_clear(batch);
@@ -117,16 +206,11 @@ extern "C" {
     Java_com_twizted_studio_MainActivity_nativeGenerate(JNIEnv * env, jobject, jstring model_path,
                                                          jstring prompt, jint max_tokens, jint threads) {
         if (!model_path || !prompt) return env->NewStringUTF("AI Core error: model and prompt are required.");
-        const char * path_chars = env->GetStringUTFChars(model_path, nullptr);
-        const char * prompt_chars = env->GetStringUTFChars(prompt, nullptr);
-        if (!path_chars || !prompt_chars) {
-            if (path_chars) env->ReleaseStringUTFChars(model_path, path_chars);
-            if (prompt_chars) env->ReleaseStringUTFChars(prompt, prompt_chars);
-            return env->NewStringUTF("AI Core error: could not read input text.");
-        }
-        const std::string result = generate(path_chars, prompt_chars, max_tokens, threads);
-        env->ReleaseStringUTFChars(model_path, path_chars);
-        env->ReleaseStringUTFChars(prompt, prompt_chars);
-        return env->NewStringUTF(result.c_str());
+        const std::string path_text = from_java_string(env, model_path);
+        if (env->ExceptionCheck()) return nullptr;
+        const std::string prompt_text = from_java_string(env, prompt);
+        if (env->ExceptionCheck()) return nullptr;
+        const std::string result = generate(path_text, prompt_text, max_tokens, threads);
+        return to_java_string(env, result);
     }
 }
