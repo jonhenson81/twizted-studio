@@ -627,68 +627,72 @@ class MainActivity : ComponentActivity() {
                         modelCatalogMessage = "Enter a model name or capability to search."
                     } else {
                         modelCatalogBusy = true
-                        modelCatalogMessage = "Searching Hugging Face and GitHub for GGUF models…"
+                        modelCatalogMessage = "Searching Hugging Face and GitHub independently…"
                         coroutineScope.launch {
                             val result = withContext(Dispatchers.IO) {
+                                val found = mutableListOf<RemoteModelCandidate>()
+                                val failures = mutableListOf<String>()
+                                val encoded = java.net.URLEncoder.encode(query, "UTF-8")
                                 runCatching {
-                                    val encoded = java.net.URLEncoder.encode(query, "UTF-8")
                                     val request = okhttp3.Request.Builder()
                                         .url("https://huggingface.co/api/models?search=$encoded&filter=gguf&sort=downloads&direction=-1&limit=30")
-                                        .header("User-Agent", "TwiztedStudio/0.1")
-                                        .build()
-                                    okhttp3.OkHttpClient.Builder()
-                                        .callTimeout(java.time.Duration.ofSeconds(25))
-                                        .build().newCall(request).execute().use { response ->
-                                            if (!response.isSuccessful) error("Hugging Face returned HTTP ${response.code}")
-                                            val payload = response.body?.string() ?: error("Empty model catalog response")
-                                            val array = JSONArray(payload)
-                                            val huggingFace = (0 until array.length()).mapNotNull { index ->
+                                        .header("User-Agent", "TwiztedStudio/0.1").build()
+                                    okhttp3.OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(25)).build()
+                                        .newCall(request).execute().use { response ->
+                                            if (!response.isSuccessful) error("HTTP ${response.code}")
+                                            val array = JSONArray(response.body?.string() ?: error("empty response"))
+                                            (0 until array.length()).mapNotNull { index ->
                                                 val item = array.optJSONObject(index) ?: return@mapNotNull null
                                                 val id = item.optString("id").ifBlank { item.optString("modelId") }
                                                 if (id.isBlank()) return@mapNotNull null
                                                 val siblings = item.optJSONArray("siblings") ?: JSONArray()
                                                 val gguf = (0 until siblings.length()).mapNotNull { i ->
-                                                    val file = siblings.optJSONObject(i)?.optString("rfilename").orEmpty()
-                                                    file.takeIf { it.endsWith(".gguf", ignoreCase = true) }
+                                                    siblings.optJSONObject(i)?.optString("rfilename").orEmpty()
+                                                        .takeIf { it.endsWith(".gguf", ignoreCase = true) }
                                                 }
                                                 if (gguf.isEmpty()) return@mapNotNull null
                                                 RemoteModelCandidate(id, item.optString("pipeline_tag", "GGUF model"),
                                                     item.optLong("downloads", 0L), gguf, "Hugging Face", "https://huggingface.co/$id")
                                             }
-                                            val githubRequest = okhttp3.Request.Builder()
-                                                .url("https://api.github.com/search/repositories?q=$encoded+GGUF&sort=stars&order=desc&per_page=20")
-                                                .header("Accept", "application/vnd.github+json")
-                                                .header("User-Agent", "TwiztedStudio")
-                                                .build()
-                                            val github = okhttp3.OkHttpClient.Builder()
-                                                .callTimeout(java.time.Duration.ofSeconds(20)).build()
-                                                .newCall(githubRequest).execute().use { gh ->
-                                                    if (!gh.isSuccessful) emptyList() else {
-                                                        val ghArray = JSONObject(gh.body?.string().orEmpty()).optJSONArray("items") ?: JSONArray()
-                                                        (0 until ghArray.length()).mapNotNull { i ->
-                                                            val item = ghArray.optJSONObject(i) ?: return@mapNotNull null
-                                                            val name = item.optString("full_name")
-                                                            if (name.isBlank()) return@mapNotNull null
-                                                            RemoteModelCandidate(name, item.optString("description", "Community GGUF repository"),
-                                                                item.optLong("stargazers_count", 0L), listOf("Open repository to inspect model files"),
-                                                                "GitHub", item.optString("html_url"))
-                                                        }
-                                                    }
-                                                }
-                                            (huggingFace + github).distinctBy { it.source + ":" + it.repository }
                                         }
-                                }
+                                }.onSuccess { found.addAll(it) }
+                                    .onFailure { failures.add("Hugging Face: ${it.localizedMessage ?: "unavailable"}") }
+                                runCatching {
+                                    val request = okhttp3.Request.Builder()
+                                        .url("https://api.github.com/search/repositories?q=$encoded+GGUF&sort=stars&order=desc&per_page=20")
+                                        .header("Accept", "application/vnd.github+json")
+                                        .header("User-Agent", "TwiztedStudio").build()
+                                    okhttp3.OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(20)).build()
+                                        .newCall(request).execute().use { response ->
+                                            if (!response.isSuccessful) error("HTTP ${response.code}")
+                                            val items = JSONObject(response.body?.string() ?: error("empty response"))
+                                                .optJSONArray("items") ?: JSONArray()
+                                            (0 until items.length()).mapNotNull { i ->
+                                                val item = items.optJSONObject(i) ?: return@mapNotNull null
+                                                val name = item.optString("full_name")
+                                                if (name.isBlank()) return@mapNotNull null
+                                                RemoteModelCandidate(name, item.optString("description", "Community GGUF repository"),
+                                                    item.optLong("stargazers_count", 0L), listOf("Open repository to inspect model files"),
+                                                    "GitHub", item.optString("html_url"))
+                                            }
+                                        }
+                                }.onSuccess { found.addAll(it) }
+                                    .onFailure { failures.add("GitHub: ${it.localizedMessage ?: "unavailable"}") }
+                                Pair(found.distinctBy { it.source + ":" + it.repository }, failures)
                             }
-                            result.onSuccess { found ->
+                            result.onSuccess { (found, failures) ->
                                 remoteModelResults = found
-                                modelCatalogMessage = if (found.isEmpty()) {
-                                    "No GGUF repositories matched. Try a model family name such as Qwen, Llama, Gemma or Mistral."
-                                } else {
-                                    "Found ${found.size} Hugging Face repositories with GGUF files. Check each repository's license and model card before downloading."
+                                modelCatalogMessage = buildString {
+                                    if (found.isEmpty()) append("No GGUF repositories were returned.")
+                                    else {
+                                        append("Found ${found.count { it.source == "Hugging Face" }} Hugging Face result(s) and ")
+                                        append("${found.count { it.source == "GitHub" }} GitHub result(s). ")
+                                        append("GitHub entries are repository leads; inspect their files and licenses before downloading.")
+                                    }
+                                    if (failures.isNotEmpty()) append(" Some sources could not be reached: ").append(failures.joinToString("; "))
+                                    else append(" Check each model card and license before downloading.")
                                 }
-                            }.onFailure { error ->
-                                modelCatalogMessage = "Online search failed: ${error.localizedMessage ?: "network error"}"
-                            }
+                            }.onFailure { error -> modelCatalogMessage = "Online search failed: ${error.localizedMessage ?: "unexpected error"}" }
                             modelCatalogBusy = false
                         }
                     }
