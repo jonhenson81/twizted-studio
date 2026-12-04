@@ -111,7 +111,7 @@ private fun scanLocalGgufModels(context: android.content.Context, treeUri: Uri):
 }
 private data class RemoteModelCandidate(val repository: String, val description: String, val downloads: Long, val ggufFiles: List<String>, val source: String = "Hugging Face", val url: String = "")
 private fun uniqueModelDestination(folder: File, requestedName: String): File {
-    val safeName = requestedName.substringAfterLast('/').substringAfterLast('\\\\')
+    val safeName = requestedName.substringAfterLast('/').substringAfterLast(92.toChar())
         .replace(Regex("[^A-Za-z0-9._ -]"), "_")
         .trim().trim('.').take(140).ifBlank { "imported-model.gguf" }
     val stem = safeName.substringBeforeLast('.', safeName).ifBlank { "model" }
