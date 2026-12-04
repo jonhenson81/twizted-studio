@@ -1000,12 +1000,14 @@ class MainActivity : ComponentActivity() {
                                     OutlinedButton(onClick = {
                                         if (chapterIndex > 0) selectedChapterId = project.chapters[chapterIndex - 1].id
                                     }, enabled = chapterIndex > 0, modifier = Modifier.weight(1f)) {
-                                        Text("← Previous", maxLines = 1)
+                                        Icon(Icons.Filled.NavigateBefore, null, modifier = Modifier.size(18.dp))
+                                        Text("Previous", maxLines = 1)
                                     }
                                     OutlinedButton(onClick = {
                                         if (chapterIndex < project.chapters.lastIndex) selectedChapterId = project.chapters[chapterIndex + 1].id
                                     }, enabled = chapterIndex in 0 until project.chapters.lastIndex, modifier = Modifier.weight(1f)) {
-                                        Text("Next →", maxLines = 1)
+                                        Text("Next", maxLines = 1)
+                                        Icon(Icons.Filled.NavigateNext, null, modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1372,7 +1374,10 @@ class MainActivity : ComponentActivity() {
                                     draftBibleTitle = ""
                                     draftBibleDetails = ""
                                     showBibleEntryDialog = true
-                                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) { Text("+ Add entry") }
+                                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) {
+                                    Icon(Icons.Filled.Add, null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(4.dp)); Text("Add entry")
+                                }
                             }
                             OutlinedTextField(
                                 value = bibleSearchQuery,
@@ -1380,6 +1385,7 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 placeholder = { Text("Search ${selectedBibleCategory.lowercase()}…", color = Muted) },
+                                leadingIcon = { Icon(Icons.Filled.Search, null, tint = Purple) },
                                 trailingIcon = {
                                     if (bibleSearchQuery.isNotBlank()) TextButton(onClick = { bibleSearchQuery = "" }) { Text("Clear") }
                                 },
