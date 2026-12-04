@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
                 var showExportMenu by remember { mutableStateOf(false) }
                 var focusWritingMode by remember { mutableStateOf(false) }
                 var showWritingReferences by remember { mutableStateOf(false) }
+                var showAiContextPreview by remember { mutableStateOf(false) }
                 var selectedAiReferenceCategories by remember { mutableStateOf(setOf("Characters", "Locations", "Lore", "Research")) }
                 var aiTaskMode by remember { mutableStateOf("Writing") }
                 var writingReferenceCategory by remember { mutableStateOf("Characters") }
@@ -1001,6 +1002,51 @@ class MainActivity : ComponentActivity() {
                             }
                             Text("The book details, selected Story Bible categories, and chapter excerpts use the model's context window.",
                                 color = Muted, fontSize = 10.sp)
+                            val previewChapterIndex = project.chapters.indexOfFirst { it.id == chapter?.id }
+                            val previewPreviousChapters = if (previewChapterIndex > 0) {
+                                project.chapters.take(previewChapterIndex).takeLast(2).mapIndexed { offset, previous ->
+                                    val number = previewChapterIndex - minOf(2, previewChapterIndex) + offset + 1
+                                    val body = if (activeWritingView == "Edited") previous.editedBody else previous.body
+                                    Triple(number, previous.title, body.takeLast(if (aiTaskMode == "Continuity check") 900 else 650))
+                                }.filter { it.third.isNotBlank() }
+                            } else emptyList()
+                            val previewReferences = listOf(
+                                "Characters" to project.characterEntries,
+                                "Locations" to project.locationEntries,
+                                "Lore" to project.loreEntries,
+                                "Research" to project.researchEntries
+                            ).filter { (category, _) -> selectedAiReferenceCategories.contains(category) }
+                                .flatMap { (category, entries) -> entries.map { category to it } }.take(8)
+                            val previewActiveDraft = if (activeWritingView == "Edited") chapter?.editedBody.orEmpty() else chapter?.body.orEmpty()
+                            val previewAlternateDraft = if (activeWritingView == "Edited") chapter?.body.orEmpty() else chapter?.editedBody.orEmpty()
+                            TextButton(onClick = { showAiContextPreview = !showAiContextPreview }) {
+                                Text(if (showAiContextPreview) "Hide context preview" else "Preview context sent to AI")
+                            }
+                            if (showAiContextPreview) {
+                                Surface(color = Color(0xAA171326), shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("CONTEXT PREVIEW", color = Starlight, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                        Text("Book details: synopsis ${minOf(project.synopsis.length, 500)}/500 chars • notes ${minOf(project.notes.length, 600)}/600 chars",
+                                            color = Muted, fontSize = 10.sp)
+                                        Text("Active chapter: ${if (previewChapterIndex >= 0) "Chapter ${previewChapterIndex + 1}" else "not selected"} • $activeWritingView • ${minOf(previewActiveDraft.length, if (aiTaskMode == "Continuity check") 5000 else 2200)} chars included${if (previewActiveDraft.length > if (aiTaskMode == "Continuity check") 5000 else 2200) " (ending excerpt only)" else ""}",
+                                            color = Paper, fontSize = 11.sp)
+                                        Text("Earlier chapters: ${previewPreviousChapters.size} excerpt(s) • ${previewPreviousChapters.sumOf { it.third.length }} chars",
+                                            color = Paper, fontSize = 11.sp)
+                                        previewPreviousChapters.forEach { (number, title, excerpt) ->
+                                            Text("• Chapter $number — $title (${excerpt.length} chars)", color = Muted, fontSize = 10.sp)
+                                        }
+                                        Text("Story Bible: ${previewReferences.size}/8 selected entries", color = Paper, fontSize = 11.sp)
+                                        previewReferences.forEach { (category, entry) ->
+                                            Text("• $category / ${entry.title} (${minOf(entry.details.length, if (aiTaskMode == "Continuity check") 260 else 180)} chars)",
+                                                color = Muted, fontSize = 10.sp)
+                                        }
+                                        Text("Alternate version: ${minOf(previewAlternateDraft.length, 700)} chars${if (previewAlternateDraft.length > 700) " (ending excerpt only)" else ""}",
+                                            color = Paper, fontSize = 11.sp)
+                                        Text("Your ${if (aiTaskMode == "Continuity check") "analysis focus" else "writing prompt"} is also included. The preview shows source coverage and excerpt sizes, not the full prompt text.",
+                                            color = Muted, fontSize = 10.sp)
+                                    }
+                                }
+                            }
                             Text("RESPONSE LENGTH", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("Quick" to 96, "Standard" to 180, "Extended" to 256).forEach { (label, tokens) ->
