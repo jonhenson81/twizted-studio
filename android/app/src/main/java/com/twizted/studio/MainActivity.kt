@@ -398,6 +398,12 @@ class MainActivity : ComponentActivity() {
                 var globalCharacters by remember { mutableStateOf(initialGlobalCharacterLoad.characters) }
                 var globalCharactersSafeToSave by remember { mutableStateOf(initialGlobalCharacterLoad.canAutosave) }
                 var showGlobalCharacters by remember { mutableStateOf(false) }
+                var showGlobalCharacterEditor by remember { mutableStateOf(false) }
+                var editingGlobalCharacterId by remember { mutableStateOf<String?>(null) }
+                var draftGlobalCharacterTitle by remember { mutableStateOf("") }
+                var draftGlobalCharacterDetails by remember { mutableStateOf("") }
+                var globalCharacterError by remember { mutableStateOf("") }
+                var pendingDeleteGlobalCharacterId by remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(globalCharacters, globalCharactersSafeToSave) {
                     if (globalCharactersSafeToSave) withContext(Dispatchers.IO) {
                         prefs.edit().putString("global_characters_json", encodeGlobalCharacters(globalCharacters)).commit()
@@ -2008,6 +2014,19 @@ class MainActivity : ComponentActivity() {
                         text = {
                             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Text("These are reusable originals. Adding one to this book creates a separate copy; editing or removing a book copy never changes the global original.", color = Muted, fontSize = 11.sp)
+                                Button(onClick = {
+                                    showGlobalCharacters = false
+                                    editingGlobalCharacterId = null
+                                    draftGlobalCharacterTitle = ""
+                                    draftGlobalCharacterDetails = ""
+                                    globalCharacterError = ""
+                                    showGlobalCharacterEditor = true
+                                }, modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) {
+                                    Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Create global character")
+                                }
                                 if (globalCharacters.isEmpty()) Text("No global characters yet. Use Save to Global on a character in this book to add its original profile here.", color = Muted)
                                 globalCharacters.forEach { original ->
                                     Surface(color = Color(0xFF171326), shape = RoundedCornerShape(12.dp)) {
@@ -2020,7 +2039,17 @@ class MainActivity : ComponentActivity() {
                                                     updateProject { p -> p.copy(characterEntries = p.characterEntries + copy, characters = "") }
                                                     ioMessage = "Added an independent copy of ${original.title} to ${project.title}. The global original was not changed."
                                                 }) { Text("Add copy to this book") }
-                                                TextButton(onClick = { globalCharacters = globalCharacters.filterNot { it.id == original.id } }) { Text("Delete original", color = Color(0xFFE39AAB)) }
+                                                TextButton(onClick = {
+                                                    editingGlobalCharacterId = original.id
+                                                    draftGlobalCharacterTitle = original.title
+                                                    draftGlobalCharacterDetails = original.details
+                                                    globalCharacterError = ""
+                                                    showGlobalCharacters = false
+                                                    showGlobalCharacterEditor = true
+                                                }) { Text("Edit original") }
+                                                TextButton(onClick = { pendingDeleteGlobalCharacterId = original.id }) {
+                                                    Text("Delete original", color = Color(0xFFE39AAB))
+                                                }
                                             }
                                         }
                                     }
@@ -2028,6 +2057,97 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         confirmButton = { TextButton(onClick = { showGlobalCharacters = false }) { Text("Done") } })
+                }
+                if (showGlobalCharacterEditor) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            showGlobalCharacterEditor = false
+                            showGlobalCharacters = true
+                            globalCharacterError = ""
+                        },
+                        title = { Text(if (editingGlobalCharacterId == null) "Create global character" else "Edit global original") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Text("This is the reusable original. Changes here do not alter copies already added to individual books.", color = Muted, fontSize = 11.sp)
+                                OutlinedTextField(
+                                    value = draftGlobalCharacterTitle,
+                                    onValueChange = { draftGlobalCharacterTitle = it; globalCharacterError = "" },
+                                    label = { Text("Character name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = draftGlobalCharacterDetails,
+                                    onValueChange = { draftGlobalCharacterDetails = it },
+                                    label = { Text("Character profile, traits, history…") },
+                                    minLines = 4,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (globalCharacterError.isNotBlank()) {
+                                    Text(globalCharacterError, color = Color(0xFFFF9AAB), fontSize = 11.sp)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val cleanTitle = draftGlobalCharacterTitle.trim()
+                                val cleanDetails = draftGlobalCharacterDetails.trim()
+                                val editingId = editingGlobalCharacterId
+                                if (cleanTitle.isBlank()) {
+                                    globalCharacterError = "Enter a character name."
+                                } else {
+                                    val duplicate = globalCharacters.any {
+                                        it.id != editingId && it.title.equals(cleanTitle, ignoreCase = true) && it.details == cleanDetails
+                                    }
+                                    if (duplicate) {
+                                        globalCharacterError = "This exact character profile already exists in the global collection."
+                                    } else {
+                                        globalCharacters = if (editingId == null) {
+                                            globalCharacters + GlobalCharacter(
+                                                "global-${System.currentTimeMillis()}-${(0..999).random()}",
+                                                cleanTitle,
+                                                cleanDetails
+                                            )
+                                        } else {
+                                            globalCharacters.map { original ->
+                                                if (original.id == editingId) original.copy(title = cleanTitle, details = cleanDetails)
+                                                else original
+                                            }
+                                        }
+                                        showGlobalCharacterEditor = false
+                                        showGlobalCharacters = true
+                                        globalCharacterError = ""
+                                    }
+                                }
+                            }) { Text(if (editingGlobalCharacterId == null) "Create character" else "Save original") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                showGlobalCharacterEditor = false
+                                showGlobalCharacters = true
+                                globalCharacterError = ""
+                            }) { Text("Cancel") }
+                        }
+                    )
+                }
+                if (pendingDeleteGlobalCharacterId != null) {
+                    val deletingOriginal = globalCharacters.firstOrNull { it.id == pendingDeleteGlobalCharacterId }
+                    AlertDialog(
+                        onDismissRequest = { pendingDeleteGlobalCharacterId = null },
+                        title = { Text("Delete global original?") },
+                        text = {
+                            Text("Delete “${deletingOriginal?.title ?: "this character"}” from the global collection? Copies already added to individual books will remain unchanged.")
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                globalCharacters = globalCharacters.filterNot { it.id == pendingDeleteGlobalCharacterId }
+                                pendingDeleteGlobalCharacterId = null
+                            }) { Text("Delete original", color = Color(0xFFE39AAB)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pendingDeleteGlobalCharacterId = null }) { Text("Cancel") }
+                        }
+                    )
                 }
                 if (showChapterDirection && chapter != null) {
                     AlertDialog(onDismissRequest = { showChapterDirection = false },
