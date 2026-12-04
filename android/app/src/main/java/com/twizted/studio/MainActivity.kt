@@ -205,6 +205,7 @@ class MainActivity : ComponentActivity() {
                 var modelPath by remember { mutableStateOf(prefs.getString("model_path", "") ?: "") }
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
+                var aiResultContext by remember { mutableStateOf("") }
                 var aiBusy by remember { mutableStateOf(false) }
                 var aiMaxTokens by remember { mutableStateOf(180) }
                 var showAiReplaceConfirm by remember { mutableStateOf(false) }
@@ -260,6 +261,7 @@ class MainActivity : ComponentActivity() {
                 }
                 LaunchedEffect(selectedProjectId, selectedChapterId, activeWritingView) {
                     aiResult = ""
+                    aiResultContext = ""
                     showAiReplaceConfirm = false
                 }
                 val project = projects.firstOrNull { it.id == selectedProjectId } ?: projects.first()
@@ -959,7 +961,7 @@ class MainActivity : ComponentActivity() {
                             Text("TASK MODE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("Writing", "Continuity check").forEach { mode ->
-                                    FilterChip(selected = aiTaskMode == mode, onClick = { aiTaskMode = mode; aiResult = ""; showAiReplaceConfirm = false }, enabled = !aiBusy, label = { Text(mode) })
+                                    FilterChip(selected = aiTaskMode == mode, onClick = { aiTaskMode = mode; aiResult = ""; aiResultContext = ""; showAiReplaceConfirm = false }, enabled = !aiBusy, label = { Text(mode) })
                                 }
                             }
                             if (aiTaskMode == "Writing") {
@@ -1085,6 +1087,9 @@ class MainActivity : ComponentActivity() {
                                 else coroutineScope.launch {
                                     val requestProjectId = project.id
                                     val requestChapterId = chapter?.id
+                                    val requestTaskMode = aiTaskMode
+                                    val requestWritingView = activeWritingView
+                                    val requestChapterLabel = if (chapter == null) "No chapter selected" else "Chapter ${project.chapters.indexOfFirst { it.id == chapter.id } + 1}: ${chapter.title}"
                                     val request = buildString {
                                         if (aiTaskMode == "Continuity check") {
                                             appendLine("TASK: READ-ONLY CONTINUITY ANALYSIS. Do not write story prose, continue the chapter, rewrite text, or propose replacement passages.")
@@ -1154,16 +1159,18 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     aiResult = ""
+                                    aiResultContext = ""
                                     showAiReplaceConfirm = false
                                     aiBusy = true
                                     val generated = withContext(Dispatchers.IO) {
                                         runCatching { nativeGenerate(modelPath, request, aiMaxTokens, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
                                             .getOrElse { "AI Core error: " + (it.localizedMessage ?: "generation failed") }
                                     }
-                                    if (selectedProjectId == requestProjectId && selectedChapterId == requestChapterId) {
+                                    if (selectedProjectId == requestProjectId && selectedChapterId == requestChapterId && activeWritingView == requestWritingView && aiTaskMode == requestTaskMode) {
                                         aiResult = generated
+                                        aiResultContext = "$requestTaskMode • $requestChapterLabel • $requestWritingView version"
                                     } else {
-                                        ioMessage = "AI finished for a chapter you left; its suggestion was discarded to prevent a mix-up."
+                                        ioMessage = "AI finished for a different chapter, draft version, or task; its result was discarded to prevent a mix-up."
                                     }
                                     aiBusy = false
                                 }
@@ -1173,7 +1180,8 @@ class MainActivity : ComponentActivity() {
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(if (aiTaskMode == "Continuity check") "CONTINUITY REPORT" else "SUGGESTED TEXT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         Text("${wordCount(aiResult)} words", color = Muted, fontSize = 10.sp)
-                                        if (aiTaskMode == "Continuity check") {
+                                        if (aiResultContext.isNotBlank()) Text("Generated for: $aiResultContext", color = Starlight, fontSize = 10.sp)
+                                        if (aiResultContext.startsWith("Continuity check")) {
                                             Text("Targeted review only: this report checks the supplied chapter excerpt, up to two earlier excerpts, and up to eight selected Story Bible entries. It is not a full-book scan.",
                                                 color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                                         }
@@ -1181,10 +1189,11 @@ class MainActivity : ComponentActivity() {
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         TextButton(onClick = {
                                             clipboardManager.setText(AnnotatedString(aiResult))
-                                            ioMessage = if (aiTaskMode == "Continuity check") "Continuity report copied to clipboard." else "AI suggestion copied to clipboard."
+                                            ioMessage = if (aiResultContext.startsWith("Continuity check")) "Continuity report copied to clipboard." else "AI suggestion copied to clipboard."
                                         }) { Text("Copy") }
                                         TextButton(onClick = {
                                             aiResult = ""
+                                            aiResultContext = ""
                                             showAiReplaceConfirm = false
                                         }) { Text("Clear suggestion") }
                                     }
