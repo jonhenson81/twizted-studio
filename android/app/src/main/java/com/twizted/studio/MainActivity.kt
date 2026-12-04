@@ -87,6 +87,18 @@ private val AccentGlow = Color(0xFF8B63D9)
 private data class ChapterRevision(val id: String, val createdAt: Long, val edited: Boolean, val content: String)
 private data class ChapterData(val id: String, val title: String, val body: String = "", val editedBody: String = "", val revisions: List<ChapterRevision> = emptyList(), val targetWordCount: Int = 0, val pov: String = "", val writingStyle: String = "", val tone: String = "", val tense: String = "", val pacing: String = "", val instructions: String = "")
 private data class BibleEntry(val id: String, val title: String, val details: String)
+private data class GlobalCharacter(val id: String, val title: String, val details: String, val createdAt: Long = System.currentTimeMillis())
+
+private fun decodeGlobalCharacters(raw: String?): List<GlobalCharacter> = runCatching {
+    val array = JSONArray(raw ?: "[]")
+    (0 until array.length()).map { i -> val item = array.getJSONObject(i); GlobalCharacter(item.optString("id", "global-$i"), item.optString("title", "Untitled character"), item.optString("details"), item.optLong("createdAt")) }
+}.getOrDefault(emptyList())
+
+private fun encodeGlobalCharacters(items: List<GlobalCharacter>): String {
+    val array = JSONArray()
+    items.forEach { array.put(JSONObject().put("id", it.id).put("title", it.title).put("details", it.details).put("createdAt", it.createdAt)) }
+    return array.toString()
+}
 private data class ProjectData(
     val id: String,
     val title: String,
@@ -243,6 +255,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel, primary = Purple, onBackground = Paper, onSurface = Paper)) {
                 var projects by remember { mutableStateOf(decodeProjects(prefs.getString("projects_json", null), prefs)) }
+                var globalCharacters by remember { mutableStateOf(decodeGlobalCharacters(prefs.getString("global_characters_json", "[]"))) }
+                var showGlobalCharacters by remember { mutableStateOf(false) }
+                LaunchedEffect(globalCharacters) { withContext(Dispatchers.IO) { prefs.edit().putString("global_characters_json", encodeGlobalCharacters(globalCharacters)).commit() } }
                 var selectedProjectId by remember { mutableStateOf(projects.first().id) }
                 var selectedChapterId by remember { mutableStateOf(projects.first().chapters.firstOrNull()?.id.orEmpty()) }
                 var showChapterPicker by remember { mutableStateOf(false) }
@@ -1559,6 +1574,9 @@ class MainActivity : ComponentActivity() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(selectedBibleCategory.uppercase(), color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Spacer(Modifier.weight(1f))
+                                if (selectedBibleCategory == "Characters") {
+                                    TextButton(onClick = { showGlobalCharacters = true }) { Text("Global collection (${globalCharacters.size})", color = Purple, fontSize = 10.sp) }
+                                }
                                 Button(onClick = {
                                     editingBibleEntryId = null
                                     draftBibleTitle = ""
@@ -1636,6 +1654,12 @@ class MainActivity : ComponentActivity() {
                                                     }))
                                                     ioMessage = "Copied ${entry.title} to clipboard."
                                                 }) { Text("Copy") }
+                                                if (selectedBibleCategory == "Characters") TextButton(onClick = {
+                                                    if (globalCharacters.none { it.title.equals(entry.title, ignoreCase = true) && it.details == entry.details }) {
+                                                        globalCharacters = globalCharacters + GlobalCharacter("global-${System.currentTimeMillis()}", entry.title, entry.details)
+                                                        ioMessage = "Saved ${entry.title} as a reusable global character. The book character remains independent."
+                                                    } else ioMessage = "A matching character already exists in the global collection."
+                                                }) { Text("Save to Global") }
                                                 TextButton(onClick = {
                                                     editingBibleEntryId = entry.id
                                                     draftBibleTitle = entry.title
@@ -1657,6 +1681,33 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(8.dp))
                 }
 
+                if (showGlobalCharacters) {
+                    AlertDialog(onDismissRequest = { showGlobalCharacters = false },
+                        title = { Text("Global character collection") },
+                        text = {
+                            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Text("These are reusable originals. Adding one to this book creates a separate copy; editing or removing a book copy never changes the global original.", color = Muted, fontSize = 11.sp)
+                                if (globalCharacters.isEmpty()) Text("No global characters yet. Use Save to Global on a character in this book to add its original profile here.", color = Muted)
+                                globalCharacters.forEach { original ->
+                                    Surface(color = Color(0xFF171326), shape = RoundedCornerShape(12.dp)) {
+                                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                            Text(original.title, color = Paper, fontWeight = FontWeight.SemiBold)
+                                            if (original.details.isNotBlank()) Text(original.details, color = Muted, fontSize = 11.sp)
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                                TextButton(onClick = {
+                                                    val copy = BibleEntry("character-${System.currentTimeMillis()}-${(0..999).random()}", original.title, original.details)
+                                                    updateProject { p -> p.copy(characterEntries = p.characterEntries + copy, characters = "") }
+                                                    ioMessage = "Added an independent copy of ${original.title} to ${project.title}. The global original was not changed."
+                                                }) { Text("Add copy to this book") }
+                                                TextButton(onClick = { globalCharacters = globalCharacters.filterNot { it.id == original.id } }) { Text("Delete original", color = Color(0xFFE39AAB)) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showGlobalCharacters = false }) { Text("Done") } })
+                }
                 if (showChapterDirection && chapter != null) {
                     AlertDialog(onDismissRequest = { showChapterDirection = false },
                         title = { Text("Chapter AI direction") },
