@@ -430,8 +430,23 @@ class MainActivity : ComponentActivity() {
                         runCatching {
                             val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                                 ?: error("Could not read the selected manuscript")
-                            updateChapter { it.copy(body = text) }
-                        }.onSuccess { ioMessage = "Manuscript imported into the original draft." }
+                            require(text.isNotBlank()) { "The selected manuscript is empty." }
+                            updateChapter { current ->
+                                val previousDraft = current.body
+                                val snapshot = if (previousDraft.isNotBlank()) {
+                                    ChapterRevision(
+                                        "revision-${System.currentTimeMillis()}",
+                                        System.currentTimeMillis(),
+                                        false,
+                                        previousDraft
+                                    )
+                                } else null
+                                current.copy(
+                                    body = text,
+                                    revisions = if (snapshot != null) (current.revisions + snapshot).takeLast(30) else current.revisions
+                                )
+                            }
+                        }.onSuccess { ioMessage = "Manuscript imported. The previous draft was saved to chapter history." }
                             .onFailure { ioMessage = "Manuscript import failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
                 }
