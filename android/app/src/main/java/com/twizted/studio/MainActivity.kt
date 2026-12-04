@@ -22,6 +22,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoAwesomeMosaic
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
@@ -1057,7 +1064,16 @@ class MainActivity : ComponentActivity() {
                             Text("TASK MODE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("Writing", "Continuity check").forEach { mode ->
-                                    FilterChip(selected = aiTaskMode == mode, onClick = { aiTaskMode = mode; aiResult = ""; aiResultContext = ""; showAiReplaceConfirm = false }, enabled = !aiBusy, label = { Text(mode) })
+                                    FilterChip(
+                                        selected = aiTaskMode == mode,
+                                        onClick = { aiTaskMode = mode; aiResult = ""; aiResultContext = ""; showAiReplaceConfirm = false },
+                                        enabled = !aiBusy,
+                                        leadingIcon = {
+                                            Icon(if (mode == "Writing") Icons.Filled.EditNote else Icons.Filled.FactCheck,
+                                                contentDescription = null, modifier = Modifier.size(17.dp))
+                                        },
+                                        label = { Text(mode) }
+                                    )
                                 }
                             }
                             if (aiTaskMode == "Writing") {
@@ -1069,7 +1085,18 @@ class MainActivity : ComponentActivity() {
                                     "Rewrite" to "Rewrite the current passage for clarity, flow, stronger prose, and natural rhythm while preserving its meaning, events, and voice.",
                                     "Dialogue" to "Strengthen the dialogue. Give each speaker a distinct voice, use subtext, natural interruptions, and purposeful action beats. Avoid exposition dumps."
                                 ).forEach { (label, prompt) ->
-                                    FilterChip(selected = false, onClick = { aiPrompt = prompt }, label = { Text(label) })
+                                    val actionIcon = when (label) {
+                                        "Continue" -> Icons.Filled.PlayArrow
+                                        "Expand" -> Icons.Filled.AutoFixHigh
+                                        "Rewrite" -> Icons.Filled.EditNote
+                                        else -> Icons.Filled.Forum
+                                    }
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { aiPrompt = prompt },
+                                        leadingIcon = { Icon(actionIcon, contentDescription = null, modifier = Modifier.size(17.dp)) },
+                                        label = { Text(label) }
+                                    )
                                 }
                             }
                             }
@@ -1086,6 +1113,12 @@ class MainActivity : ComponentActivity() {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Characters", "Locations", "Lore", "Research").forEach { category ->
+                                    val categoryIcon = when (category) {
+                                        "Characters" -> Icons.Filled.Person
+                                        "Locations" -> Icons.Filled.Place
+                                        "Lore" -> Icons.Filled.MenuBook
+                                        else -> Icons.Filled.Science
+                                    }
                                     FilterChip(
                                         selected = selectedAiReferenceCategories.contains(category),
                                         onClick = {
@@ -1094,6 +1127,7 @@ class MainActivity : ComponentActivity() {
                                             else selectedAiReferenceCategories + category
                                         },
                                         enabled = !aiBusy,
+                                        leadingIcon = { Icon(categoryIcon, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                         label = { Text(category) }
                                     )
                                 }
@@ -1360,9 +1394,17 @@ class MainActivity : ComponentActivity() {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Characters", "Locations", "Lore", "Research").forEach { category ->
                                     val categoryCount = bibleEntries(category).size
+                                    val categoryIcon = when (category) {
+                                        "Characters" -> Icons.Filled.Person
+                                        "Locations" -> Icons.Filled.Place
+                                        "Lore" -> Icons.Filled.MenuBook
+                                        else -> Icons.Filled.Science
+                                    }
                                     FilterChip(selected = selectedBibleCategory == category, onClick = {
                                         selectedBibleCategory = category
                                         bibleSearchQuery = ""
+                                    }, leadingIcon = {
+                                        Icon(categoryIcon, contentDescription = null, modifier = Modifier.size(16.dp))
                                     }, label = { Text("$category  ·  $categoryCount") })
                                 }
                             }
