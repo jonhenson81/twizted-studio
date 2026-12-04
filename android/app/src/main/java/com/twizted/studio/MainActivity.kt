@@ -129,6 +129,76 @@ private fun encodeGlobalCharacters(items: List<GlobalCharacter>): String {
     items.forEach { array.put(JSONObject().put("id", it.id).put("title", it.title).put("details", it.details).put("createdAt", it.createdAt)) }
     return array.toString()
 }
+
+private data class WorkspaceBackup(
+    val projects: List<ProjectData>,
+    val globalCharacters: List<GlobalCharacter>,
+    val studioChats: Map<String, String>,
+    val editorFontSize: Int,
+    val isLegacy: Boolean
+)
+
+private fun encodeWorkspaceBackup(
+    projects: List<ProjectData>,
+    globalCharacters: List<GlobalCharacter>,
+    prefs: android.content.SharedPreferences,
+    editorFontSize: Int
+): String {
+    val chats = JSONObject()
+    prefs.all.forEach { (key, value) ->
+        if (key.startsWith("studio_chat_") && value is String) {
+            chats.put(key.removePrefix("studio_chat_"), JSONArray(value))
+        }
+    }
+    return JSONObject()
+        .put("format", "twizted-studio-workspace")
+        .put("version", 2)
+        .put("projects", JSONArray(encodeProjects(projects)))
+        .put("globalCharacters", JSONArray(encodeGlobalCharacters(globalCharacters)))
+        .put("studioChats", chats)
+        .put("editorFontSize", editorFontSize.coerceIn(14, 22))
+        .toString(2)
+}
+
+private fun decodeWorkspaceBackup(raw: String, prefs: android.content.SharedPreferences): WorkspaceBackup {
+    val trimmed = raw.trimStart()
+    if (trimmed.startsWith("[")) {
+        val projects = decodeProjects(raw, prefs)
+        val existingChats = prefs.all.filter { it.key.startsWith("studio_chat_") && it.value is String }
+            .mapKeys { it.key.removePrefix("studio_chat_") }.mapValues { it.value as String }
+        return WorkspaceBackup(
+            projects,
+            decodeGlobalCharacters(prefs.getString("global_characters_json", "[]")),
+            existingChats,
+            prefs.getInt("editor_font_size", 16).coerceIn(14, 22),
+            true
+        )
+    }
+    val root = JSONObject(raw)
+    require(root.optString("format") == "twizted-studio-workspace") { "This is not a Twizted Studio workspace backup." }
+    require(root.optInt("version") == 2) { "This workspace backup version is not supported." }
+    val projectsJson = root.optJSONArray("projects") ?: error("Workspace backup has no project list.")
+    val restoredProjects = decodeProjects(projectsJson.toString(), prefs)
+    val charactersJson = root.optJSONArray("globalCharacters") ?: error("Workspace backup has no global character collection.")
+    val restoredCharacters = decodeGlobalCharacters(charactersJson.toString())
+    val chatsJson = root.optJSONObject("studioChats") ?: error("Workspace backup has no Ideas Studio conversations section.")
+    val chats = mutableMapOf<String, String>()
+    val keys = chatsJson.keys()
+    while (keys.hasNext()) {
+        val projectId = keys.next()
+        require(projectId.isNotBlank()) { "Workspace backup contains a conversation with an empty book ID." }
+        val messages = chatsJson.optJSONArray(projectId) ?: error("Ideas Studio conversation for $projectId is invalid.")
+        for (index in 0 until messages.length()) {
+            val message = messages.optJSONObject(index) ?: error("Message ${index + 1} in conversation $projectId is invalid.")
+            require(message.optString("role").isNotBlank() && message.optString("content").isNotBlank()) {
+                "Message ${index + 1} in conversation $projectId is incomplete."
+            }
+        }
+        chats[projectId] = messages.toString()
+    }
+    return WorkspaceBackup(restoredProjects, restoredCharacters, chats,
+        root.optInt("editorFontSize", 16).coerceIn(14, 22), false)
+}
 private data class ProjectData(
     val id: String,
     val title: String,
@@ -384,6 +454,7 @@ class MainActivity : ComponentActivity() {
                 var aiTaskMode by remember { mutableStateOf("Writing") }
                 var studioPrompt by remember { mutableStateOf("") }
                 var studioMessages by remember { mutableStateOf(decodeStudioMessages(prefs.getString("studio_chat_${projects.first().id}", "[]"))) }
+                var pendingWorkspaceBackup by remember { mutableStateOf<WorkspaceBackup?>(null) }
                 var writingReferenceCategory by remember { mutableStateOf("Characters") }
                 var editorFontSize by remember { mutableIntStateOf(prefs.getInt("editor_font_size", 16).coerceIn(14, 22)) }
                 LaunchedEffect(editorFontSize) { prefs.edit().putInt("editor_font_size", editorFontSize).apply() }
@@ -465,9 +536,12 @@ class MainActivity : ComponentActivity() {
                 val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                     if (uri != null) {
                         runCatching {
-                            contentResolver.openOutputStream(uri)?.use { it.write(encodeProjects(projects).toByteArray(Charsets.UTF_8)) }
+                            require(projectDataSafeToSave) { "Book data needs recovery before a complete backup can be created." }
+                            require(globalCharactersSafeToSave) { "The global character collection needs recovery before a complete backup can be created." }
+                            val backup = encodeWorkspaceBackup(projects, globalCharacters, prefs, editorFontSize)
+                            contentResolver.openOutputStream(uri)?.use { it.write(backup.toByteArray(Charsets.UTF_8)) }
                                 ?: error("Could not open the backup destination")
-                        }.onSuccess { ioMessage = "Backup exported successfully." }
+                        }.onSuccess { ioMessage = "Complete workspace backup exported, including books, global characters, Ideas Studio chats, and editor settings." }
                             .onFailure { ioMessage = "Backup export failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
                 }
@@ -476,15 +550,8 @@ class MainActivity : ComponentActivity() {
                         runCatching {
                             val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                                 ?: error("Could not read the selected backup")
-                            validateProjectBackup(raw)
-                            val restored = decodeProjects(raw, prefs)
-                            require(restored.isNotEmpty()) { "Backup contains no books" }
-                            projects = restored
-                            projectDataSafeToSave = true
-                            selectedProjectId = restored.first().id
-                            selectedChapterId = restored.first().chapters.firstOrNull()?.id.orEmpty()
-                            activeTab = "Library"
-                        }.onSuccess { ioMessage = "Backup imported successfully." }
+                            decodeWorkspaceBackup(raw, prefs)
+                        }.onSuccess { pendingWorkspaceBackup = it }
                             .onFailure { ioMessage = "Backup import failed: ${it.localizedMessage ?: "invalid backup"}" }
                     }
                 }
@@ -2239,6 +2306,50 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         confirmButton = { TextButton(onClick = { showWritingPreferences = false }) { Text("Done") } }
+                    )
+                }
+                if (pendingWorkspaceBackup != null) {
+                    val backup = pendingWorkspaceBackup!!
+                    AlertDialog(
+                        onDismissRequest = { pendingWorkspaceBackup = null },
+                        title = { Text("Replace this workspace?") },
+                        text = {
+                            Text(if (backup.isLegacy)
+                                "This is an older book-only backup. Importing it will replace your books, but keep the global character collection, Ideas Studio conversations, and editor settings currently on this device."
+                            else
+                                "This complete workspace backup will replace the books, global character collection, Ideas Studio conversations, and editor font setting currently on this device. Make sure you have exported a backup of the current workspace if you may need it.")
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                runCatching {
+                                    val editor = prefs.edit()
+                                        .putString("projects_json", encodeProjects(backup.projects))
+                                    if (!backup.isLegacy) {
+                                        editor.putString("global_characters_json", encodeGlobalCharacters(backup.globalCharacters))
+                                        prefs.all.keys.filter { it.startsWith("studio_chat_") }.forEach { editor.remove(it) }
+                                        backup.studioChats.forEach { (projectId, messages) -> editor.putString("studio_chat_$projectId", messages) }
+                                        editor.putInt("editor_font_size", backup.editorFontSize)
+                                    }
+                                    check(editor.commit()) { "Could not save the restored workspace." }
+                                    projects = backup.projects
+                                    projectDataSafeToSave = true
+                                    if (!backup.isLegacy) {
+                                        globalCharacters = backup.globalCharacters
+                                        globalCharactersSafeToSave = true
+                                        editorFontSize = backup.editorFontSize
+                                    }
+                                    selectedProjectId = backup.projects.first().id
+                                    selectedChapterId = backup.projects.first().chapters.firstOrNull()?.id.orEmpty()
+                                    studioMessages = decodeStudioMessages(backup.studioChats[selectedProjectId] ?: "[]")
+                                    activeTab = "Library"
+                                    ioMessage = if (backup.isLegacy)
+                                        "Legacy book backup restored. Existing global characters and Ideas Studio conversations were kept."
+                                    else "Complete workspace restored successfully."
+                                }.onFailure { ioMessage = "Workspace restore failed: ${it.localizedMessage ?: "could not save restored data"}" }
+                                pendingWorkspaceBackup = null
+                            }) { Text("Replace workspace", color = Color(0xFFE39AAB)) }
+                        },
+                        dismissButton = { TextButton(onClick = { pendingWorkspaceBackup = null }) { Text("Cancel") } }
                     )
                 }
                 if (showAboutDialog) {
