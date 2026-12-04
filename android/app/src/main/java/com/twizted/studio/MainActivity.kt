@@ -440,22 +440,40 @@ class MainActivity : ComponentActivity() {
                     saved = false
                     delay(650)
                     val nextJson = encodeProjects(projects)
-                    withContext(Dispatchers.IO) {
-                        val previousJson = prefs.getString("projects_json", null)
-                        if (!previousJson.isNullOrBlank() && previousJson != nextJson) {
-                            runCatching {
-                                val snapshotDirectory = File(filesDir, "recovery")
-                                if (!snapshotDirectory.exists()) snapshotDirectory.mkdirs()
-                                val snapshot = File(snapshotDirectory, "snapshot-${System.currentTimeMillis()}.json")
-                                snapshot.writeText(previousJson, Charsets.UTF_8)
-                                snapshotDirectory.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }
-                                    ?.sortedByDescending { it.lastModified() }
-                                    ?.drop(10)?.forEach { it.delete() }
+                    val saveOutcome = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val previousJson = prefs.getString("projects_json", null)
+                            if (!previousJson.isNullOrBlank() && previousJson != nextJson) {
+                                // Recovery snapshots are best-effort; a snapshot failure must never block the primary save.
+                                runCatching {
+                                    val snapshotDirectory = File(filesDir, "recovery")
+                                    check(snapshotDirectory.exists() || snapshotDirectory.mkdirs()) {
+                                        "Could not create the recovery folder"
+                                    }
+                                    val snapshot = File(snapshotDirectory, "snapshot-${System.currentTimeMillis()}.json")
+                                    val temporary = File(snapshotDirectory, "${snapshot.name}.tmp")
+                                    FileOutputStream(temporary).use { stream ->
+                                        stream.write(previousJson.toByteArray(Charsets.UTF_8))
+                                        stream.fd.sync()
+                                    }
+                                    check(temporary.renameTo(snapshot)) { "Could not finalize the recovery snapshot" }
+                                    snapshotDirectory.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }
+                                        ?.sortedByDescending { it.lastModified() }
+                                        ?.drop(10)?.forEach { it.delete() }
+                                }
+                            }
+                            check(prefs.edit().putString("projects_json", nextJson).commit()) {
+                                "Android could not confirm that the project data was saved"
                             }
                         }
                     }
-                    prefs.edit().putString("projects_json", nextJson).apply()
-                    saved = true
+                    if (saveOutcome.isSuccess) {
+                        saved = true
+                        if (ioMessage.startsWith("Save failed:", ignoreCase = true)) ioMessage = ""
+                    } else {
+                        saved = false
+                        ioMessage = "Save failed: ${saveOutcome.exceptionOrNull()?.localizedMessage ?: "storage error"}. Keep the app open and export a backup."
+                    }
                 }
 
                 Column(
