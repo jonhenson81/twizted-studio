@@ -111,14 +111,14 @@ private fun scanLocalGgufModels(context: android.content.Context, treeUri: Uri):
 }
 private data class RemoteModelCandidate(val repository: String, val description: String, val downloads: Long, val ggufFiles: List<String>, val source: String = "Hugging Face", val url: String = "")
 private fun modelQuantization(fileName: String): String {
-    val token = Regex("(?i)(?:^|[-_.])(IQ\\d+_[A-Z0-9]+|Q\\d+(?:_K)?(?:_[SML])?|Q\\d+_0|F16|F32|BF16|FP16|FP32)(?=[-_.]|$)")
+    val token = Regex("(?i)(?:^|[-_.])(IQ\\d+_[A-Z0-9]+|TQ\\d+_[01]|Q\\d+_[01]|Q\\d+(?:_K)?(?:_[SML])?|F16|F32|BF16|FP16|FP32)(?=[-_.]|$)")
         .find(fileName.substringBeforeLast('.', fileName))?.groupValues?.getOrNull(1)
     return token?.uppercase() ?: "Unknown"
 }
 
 private fun modelFamilyKey(fileName: String): String {
     val stem = fileName.substringAfterLast('/').substringBeforeLast('.', fileName)
-    val withoutQuant = Regex("(?i)(?:[-_.])(IQ\\d+_[A-Z0-9]+|Q\\d+(?:_K)?(?:_[SML])?|Q\\d+_0|F16|F32|BF16|FP16|FP32)(?=[-_.]|$)")
+    val withoutQuant = Regex("(?i)(?:[-_.])(IQ\\d+_[A-Z0-9]+|TQ\\d+_[01]|Q\\d+_[01]|Q\\d+(?:_K)?(?:_[SML])?|F16|F32|BF16|FP16|FP32)(?=[-_.]|$)")
         .replace(stem, "")
     return withoutQuant.lowercase().replace(Regex("[^a-z0-9]"), "")
 }
