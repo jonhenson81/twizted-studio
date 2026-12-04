@@ -629,7 +629,7 @@ class MainActivity : ComponentActivity() {
                         modelCatalogBusy = true
                         modelCatalogMessage = "Searching Hugging Face and GitHub independently…"
                         coroutineScope.launch {
-                            val result = withContext(Dispatchers.IO) {
+                            val (found, failures) = withContext(Dispatchers.IO) {
                                 val found = mutableListOf<RemoteModelCandidate>()
                                 val failures = mutableListOf<String>()
                                 val encoded = java.net.URLEncoder.encode(query, "UTF-8")
@@ -680,19 +680,17 @@ class MainActivity : ComponentActivity() {
                                     .onFailure { failures.add("GitHub: ${it.localizedMessage ?: "unavailable"}") }
                                 Pair(found.distinctBy { it.source + ":" + it.repository }, failures)
                             }
-                            result.onSuccess { (found, failures) ->
-                                remoteModelResults = found
-                                modelCatalogMessage = buildString {
-                                    if (found.isEmpty()) append("No GGUF repositories were returned.")
-                                    else {
-                                        append("Found ${found.count { it.source == "Hugging Face" }} Hugging Face result(s) and ")
-                                        append("${found.count { it.source == "GitHub" }} GitHub result(s). ")
-                                        append("GitHub entries are repository leads; inspect their files and licenses before downloading.")
-                                    }
-                                    if (failures.isNotEmpty()) append(" Some sources could not be reached: ").append(failures.joinToString("; "))
-                                    else append(" Check each model card and license before downloading.")
+                            remoteModelResults = found
+                            modelCatalogMessage = buildString {
+                                if (found.isEmpty()) append("No GGUF repositories were returned.")
+                                else {
+                                    append("Found ${found.count { it.source == "Hugging Face" }} Hugging Face result(s) and ")
+                                    append("${found.count { it.source == "GitHub" }} GitHub result(s). ")
+                                    append("GitHub entries are repository leads; inspect their files and licenses before downloading.")
                                 }
-                            }.onFailure { error -> modelCatalogMessage = "Online search failed: ${error.localizedMessage ?: "unexpected error"}" }
+                                if (failures.isNotEmpty()) append(" Some sources could not be reached: ").append(failures.joinToString("; "))
+                                else append(" Check each model card and license before downloading.")
+                            }
                             modelCatalogBusy = false
                         }
                     }
