@@ -1057,7 +1057,12 @@ class MainActivity : ComponentActivity() {
                                             color = Paper, fontSize = 11.sp)
                                         if (alternatePreviewExcerpt.isNotBlank()) Text("Included ending sample: …${alternatePreviewExcerpt.takeLast(180)}",
                                             color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
-                                        Text("Your ${if (aiTaskMode == "Continuity check") "analysis focus" else "writing prompt"} is also included. Samples are shortened for display; the counts above show the full amount sent for each source.",
+                                        Text("Your ${if (aiTaskMode == "Continuity check") "analysis focus" else "writing prompt"} (${aiPrompt.trim().length} chars):",
+                                            color = Paper, fontSize = 11.sp)
+                                        if (aiPrompt.isNotBlank()) Text(aiPrompt.trim().take(400) + if (aiPrompt.trim().length > 400) "…" else "",
+                                            color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                        else Text("No additional author instruction entered.", color = Muted, fontSize = 10.sp)
+                                        Text("Samples are shortened for display; source counts show the full amount sent to AI.",
                                             color = Muted, fontSize = 10.sp)
                                     }
                                 }
