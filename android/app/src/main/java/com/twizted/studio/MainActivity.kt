@@ -1757,6 +1757,11 @@ class MainActivity : ComponentActivity() {
                                         ) {
                                             Text("${remote.source} · ${remote.repository}", color = Paper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                             Text("${remote.ggufFiles.size} GGUF file(s) · ${remote.downloads} downloads", color = Muted, fontSize = 9.sp)
+                                            Text(
+                                                if (remote.source == "GitHub") "Repository search result; inspect its contents and license before treating it as a model."
+                                                else "Compatibility is not verified by the filename. Check architecture, context needs, quantization, file size, and available RAM.",
+                                                color = Muted, fontSize = 8.sp, lineHeight = 11.sp
+                                            )
                                             remote.ggufFiles.take(3).forEach { fileName ->
                                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1768,8 +1773,11 @@ class MainActivity : ComponentActivity() {
                                                             }.onFailure { modelCatalogMessage = "Could not open the repository: ${it.localizedMessage}" }
                                                         }) { Text("View", color = Purple, fontSize = 10.sp) }
                                                     }
-                                                    Text("Quantization: ${modelQuantization(fileName)} · ${localModelDuplicateLabel(fileName, localModelCandidates)}",
-                                                        color = Muted, fontSize = 8.sp, lineHeight = 11.sp)
+                                                    Text(
+                                                        if (remote.source == "GitHub") "Repository lead only · GGUF files not verified"
+                                                        else "Quantization: ${modelQuantization(fileName)} · ${localModelDuplicateLabel(fileName, localModelCandidates)}",
+                                                        color = Muted, fontSize = 8.sp, lineHeight = 11.sp
+                                                    )
                                                 }
                                             }
                                             if (remote.ggufFiles.size > 3) Text("+ ${remote.ggufFiles.size - 3} more GGUF files in repository", color = Muted, fontSize = 9.sp)
