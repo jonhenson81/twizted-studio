@@ -1768,11 +1768,23 @@ class MainActivity : ComponentActivity() {
                                                 }
                                                 TextButton(
                                                     onClick = {
-                                                        nativeReleaseModel()
-                                                        modelPath = modelFile.absolutePath
-                                                        prefs.edit().putString("model_path", modelPath).apply()
-                                                        aiResult = ""
-                                                        directDownloadMessage = "Selected ${modelFile.name}. It will load when you generate your next response."
+                                                        val validGguf = runCatching {
+                                                            modelFile.isFile && modelFile.length() >= 4L &&
+                                                                modelFile.inputStream().use { input ->
+                                                                    val magic = ByteArray(4)
+                                                                    input.read(magic) == 4 && String(magic, Charsets.US_ASCII) == "GGUF"
+                                                                }
+                                                        }.getOrDefault(false)
+                                                        if (validGguf) {
+                                                            nativeReleaseModel()
+                                                            modelPath = modelFile.absolutePath
+                                                            prefs.edit().putString("model_path", modelPath).apply()
+                                                            aiResult = ""
+                                                            directDownloadMessage = "Selected ${modelFile.name}. It will load when you generate your next response."
+                                                        } else {
+                                                            directDownloadMessage = "Cannot select ${modelFile.name}: the file is missing or its GGUF header is invalid. Your current model selection was kept."
+                                                            refreshPrivateModels()
+                                                        }
                                                     },
                                                     enabled = !isActiveModel && !aiBusy && !directDownloadBusy
                                                 ) { Text(if (isActiveModel) "In use" else "Use model", color = Purple, fontSize = 9.sp) }
