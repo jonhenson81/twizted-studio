@@ -46,6 +46,8 @@ namespace {
             return "AI Core error: prompt tokenization failed.";
         }
 
+        // Keep prompt plus generated tokens within the configured context window.
+        const int limit = std::min(std::clamp(max_tokens, 1, 256), 2048 - needed);
         auto context_params = llama_context_default_params();
         context_params.n_ctx = 2048;
         context_params.n_batch = static_cast<uint32_t>(std::max<int32_t>(1, needed));
@@ -72,7 +74,6 @@ namespace {
         int32_t batch_tokens = needed;
         set_batch(batch, prompt_tokens.data(), needed, 0);
         std::string output;
-        const int limit = std::clamp(max_tokens, 1, 256);
         bool failed = false;
         for (int32_t position = 0; position + batch_tokens < needed + limit;) {
             if (llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
