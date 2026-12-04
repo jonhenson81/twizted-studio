@@ -110,6 +110,31 @@ private fun scanLocalGgufModels(context: android.content.Context, treeUri: Uri):
     return found.sortedWith(compareByDescending<LocalModelCandidate> { it.sizeBytes }.thenBy { it.name.lowercase() })
 }
 private data class RemoteModelCandidate(val repository: String, val description: String, val downloads: Long, val ggufFiles: List<String>, val source: String = "Hugging Face", val url: String = "")
+private fun modelQuantization(fileName: String): String {
+    val token = Regex("(?i)(?:^|[-_.])(IQ\\d+_[A-Z0-9]+|Q\\d+(?:_K)?(?:_[SML])?|Q\\d+_0|F16|F32|BF16|FP16|FP32)(?=[-_.]|$)")
+        .find(fileName.substringBeforeLast('.', fileName))?.groupValues?.getOrNull(1)
+    return token?.uppercase() ?: "Unknown"
+}
+
+private fun modelFamilyKey(fileName: String): String {
+    val stem = fileName.substringAfterLast('/').substringBeforeLast('.', fileName)
+    val withoutQuant = Regex("(?i)(?:[-_.])(IQ\\d+_[A-Z0-9]+|Q\\d+(?:_K)?(?:_[SML])?|Q\\d+_0|F16|F32|BF16|FP16|FP32)(?=[-_.]|$)")
+        .replace(stem, "")
+    return withoutQuant.lowercase().replace(Regex("[^a-z0-9]"), "")
+}
+
+private fun localModelDuplicateLabel(fileName: String, localModels: List<LocalModelCandidate>): String {
+    val key = modelFamilyKey(fileName)
+    if (key.isBlank()) return "Duplicate status unknown"
+    val matches = localModels.filter { modelFamilyKey(it.name) == key }
+    if (matches.isEmpty()) return "No matching local model detected"
+    val quant = modelQuantization(fileName)
+    return if (matches.any { modelQuantization(it.name) == quant && quant != "Unknown" }) {
+        "Same model and quantization already on device"
+    } else {
+        "Same model family on device in a different or unknown quantization"
+    }
+}
 private data class StudioMessage(val role: String, val content: String, val createdAt: Long = System.currentTimeMillis())
 private fun decodeStudioMessages(raw: String?): List<StudioMessage> = runCatching {
     val array = JSONArray(raw ?: "[]")
@@ -1733,14 +1758,18 @@ class MainActivity : ComponentActivity() {
                                             Text("${remote.source} · ${remote.repository}", color = Paper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                             Text("${remote.ggufFiles.size} GGUF file(s) · ${remote.downloads} downloads", color = Muted, fontSize = 9.sp)
                                             remote.ggufFiles.take(3).forEach { fileName ->
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(fileName, color = Starlight, fontSize = 9.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                    TextButton(onClick = {
-                                                        val url = remote.url.ifBlank { "https://huggingface.co/${remote.repository}/tree/main" }
-                                                        runCatching {
-                                                            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
-                                                        }.onFailure { modelCatalogMessage = "Could not open the repository: ${it.localizedMessage}" }
-                                                    }) { Text("View", color = Purple, fontSize = 10.sp) }
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(fileName, color = Starlight, fontSize = 9.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                        TextButton(onClick = {
+                                                            val url = remote.url.ifBlank { "https://huggingface.co/${remote.repository}/tree/main" }
+                                                            runCatching {
+                                                                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
+                                                            }.onFailure { modelCatalogMessage = "Could not open the repository: ${it.localizedMessage}" }
+                                                        }) { Text("View", color = Purple, fontSize = 10.sp) }
+                                                    }
+                                                    Text("Quantization: ${modelQuantization(fileName)} · ${localModelDuplicateLabel(fileName, localModelCandidates)}",
+                                                        color = Muted, fontSize = 8.sp, lineHeight = 11.sp)
                                                 }
                                             }
                                             if (remote.ggufFiles.size > 3) Text("+ ${remote.ggufFiles.size - 3} more GGUF files in repository", color = Muted, fontSize = 9.sp)
@@ -1771,7 +1800,7 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(candidate.name, color = Paper, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                    Text(if (candidate.sizeBytes > 0L) "${"%.2f".format(candidate.sizeBytes / 1073741824.0)} GB" else "Size unavailable",
+                                                    Text("${if (candidate.sizeBytes > 0L) "${"%.2f".format(candidate.sizeBytes / 1073741824.0)} GB" else "Size unavailable"} · ${modelQuantization(candidate.name)}",
                                                         color = Muted, fontSize = 9.sp)
                                                 }
                                                 TextButton(onClick = { importModelUri(candidate.uri, candidate.name) }, enabled = !aiBusy) {
