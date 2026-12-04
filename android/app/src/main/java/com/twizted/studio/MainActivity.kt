@@ -34,6 +34,10 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.FindReplace
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.NavigateBefore
+import androidx.compose.material.icons.filled.NavigateNext
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.runtime.*
@@ -686,7 +690,10 @@ class MainActivity : ComponentActivity() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("CHAPTERS", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Spacer(Modifier.weight(1f))
-                                TextButton(onClick = { draftName = ""; showNewChapter = true }) { Text("+ Add chapter") }
+                                TextButton(onClick = { draftName = ""; showNewChapter = true }) {
+                                     Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp))
+                                     Spacer(Modifier.width(3.dp)); Text("Add chapter")
+                                 }
                             }
                             val currentChapterIndex = project.chapters.indexOfFirst { it.id == selectedChapterId }
                             OutlinedButton(
@@ -702,7 +709,8 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.weight(1f),
                                     maxLines = 1
                                 )
-                                Text("Browse")
+                                Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp)); Text("Browse")
                             }
                             val manuscriptWords = project.chapters.sumOf { wordCount(it.body) }
                             val editedWords = project.chapters.sumOf { wordCount(it.editedBody) }
@@ -757,8 +765,10 @@ class MainActivity : ComponentActivity() {
                                     Spacer(Modifier.weight(1f))
                                     Text("${wordCount(displayedText)} words", color = Muted, fontSize = 11.sp)
                                     if (activeWritingView != "Preview") {
-                                        TextButton(onClick = { showFindReplace = !showFindReplace }) {
-                                            Text(if (showFindReplace) "Close find" else "Find / Replace")
+                                        IconButton(onClick = { showFindReplace = !showFindReplace }) {
+                                            Icon(Icons.Filled.FindReplace,
+                                                contentDescription = if (showFindReplace) "Close find and replace" else "Find and replace",
+                                                tint = Purple)
                                         }
                                     }
                                 }
@@ -813,8 +823,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 if (activeWritingView != "Preview") {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(onClick = {
+                                    Row(
+                                        Modifier.fillMaxWidth().background(Panel.copy(alpha = 0.72f), RoundedCornerShape(12.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        IconButton(onClick = {
                                             val current = if (activeWritingView == "Edited") chapter.editedBody else chapter.body
                                             if (current.isNotBlank()) {
                                                 val revision = ChapterRevision("revision-${System.currentTimeMillis()}", System.currentTimeMillis(), activeWritingView == "Edited", current)
@@ -822,16 +836,17 @@ class MainActivity : ComponentActivity() {
                                                 ioMessage = "Chapter version saved."
                                             } else ioMessage = "Write some text before saving a version."
                                         }) {
-                                            Icon(Icons.Filled.Book, null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp)); Text("Save version")
+                                            Icon(Icons.Filled.Save, contentDescription = "Save chapter version", tint = Purple)
                                         }
-                                        TextButton(onClick = {
+                                        IconButton(onClick = {
                                             revisionChoices = chapter.revisions.filter { it.edited == (activeWritingView == "Edited") }.sortedByDescending { it.createdAt }
                                             showRevisionDialog = true
                                         }) {
-                                            Icon(Icons.Filled.History, null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp)); Text("History (${chapter.revisions.size})")
+                                            Icon(Icons.Filled.History, contentDescription = "Open version history", tint = Purple)
                                         }
+                                        Spacer(Modifier.weight(1f))
+                                        Text("${chapter.revisions.count { it.edited == (activeWritingView == "Edited") }} saved versions",
+                                            color = Muted, fontSize = 10.sp)
                                     }
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         if (activeWritingView == "Manuscript") {
