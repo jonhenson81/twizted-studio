@@ -1031,19 +1031,22 @@ class MainActivity : ComponentActivity() {
                                         if (project.series.isNotBlank()) append("Series: ").append(project.series).append(". ")
                                         if (project.synopsis.isNotBlank()) appendLine("Book synopsis: " + project.synopsis.take(500))
                                         if (project.notes.isNotBlank()) appendLine("Project notes: " + project.notes.take(600))
-                                        append("Chapter: ").append(chapter?.title ?: "Not selected").appendLine()
                                         val currentChapterIndex = project.chapters.indexOfFirst { it.id == chapter?.id }
+                                        append("ACTIVE CHAPTER: ")
+                                        if (currentChapterIndex >= 0) append("Chapter ").append(currentChapterIndex + 1).append(" — ")
+                                        append(chapter?.title ?: "Not selected").appendLine()
                                         val previousChapterContext = if (currentChapterIndex > 0) {
                                             project.chapters.take(currentChapterIndex).takeLast(2).mapIndexed { offset, previousChapter ->
                                                 val previousIndex = currentChapterIndex - minOf(2, currentChapterIndex) + offset
                                                 val previousText = if (activeWritingView == "Edited") previousChapter.editedBody else previousChapter.body
-                                                Triple(previousIndex + 1, previousChapter.title, previousText.takeLast(650))
+                                                val excerptLimit = if (aiTaskMode == "Continuity check") 900 else 650
+                                                Triple(previousIndex + 1, previousChapter.title, previousText.takeLast(excerptLimit))
                                             }.filter { it.third.isNotBlank() }
                                         } else emptyList()
                                         if (previousChapterContext.isNotEmpty()) {
                                             appendLine("PREVIOUS CHAPTER CONTINUITY — excerpts only; these are earlier events, not the current continuation point:")
                                             previousChapterContext.forEach { (number, title, excerpt) ->
-                                                append("Chapter ").append(number).append(" — ").append(title).appendLine()
+                                                append("SOURCE [Chapter ").append(number).append(" — ").append(title).appendLine("]:")
                                                 appendLine(excerpt)
                                             }
                                             appendLine("Maintain continuity with these earlier events, character knowledge, and established facts. Do not repeat or continue from these excerpts.")
@@ -1058,22 +1061,24 @@ class MainActivity : ComponentActivity() {
                                         if (references.isNotEmpty()) {
                                             appendLine("Story reference notes (category labels are authoritative):")
                                             references.forEach { (category, entry) ->
-                                                append("- [").append(category).append("] ").append(entry.title)
-                                                    .append(": ").append(entry.details.take(180)).appendLine()
+                                                append("- SOURCE [Story Bible / ").append(category).append(" / ").append(entry.title)
+                                                    .append("]: ").append(entry.details.take(if (aiTaskMode == "Continuity check") 260 else 180)).appendLine()
                                             }
                                         }
                                         val activeDraft = if (activeWritingView == "Edited") chapter?.editedBody.orEmpty() else chapter?.body.orEmpty()
                                         val referenceDraft = if (activeWritingView == "Edited") chapter?.body.orEmpty() else chapter?.editedBody.orEmpty()
                                         appendLine("Active writing view: $activeWritingView")
                                         if (activeDraft.isNotBlank()) {
-                                            appendLine("ACTIVE DRAFT — this is the text to continue or work from. Its final words are the exact continuation point:")
-                                            append(activeDraft.takeLast(2200))
+                                            val activeLimit = if (aiTaskMode == "Continuity check") 5000 else 2200
+                                            appendLine(if (aiTaskMode == "Continuity check") "SOURCE [ACTIVE CHAPTER TEXT] — inspect this excerpt for consistency; do not rewrite it:" else "ACTIVE DRAFT — this is the text to continue or work from. Its final words are the exact continuation point:")
+                                            if (activeDraft.length > activeLimit) appendLine("[Earlier text omitted; only the ending excerpt is included.]")
+                                            append(activeDraft.takeLast(activeLimit))
                                             appendLine()
                                         } else {
                                             appendLine("The active draft is empty. Do not invent prior events; begin a suitable opening for this chapter.")
                                         }
                                         if (referenceDraft.isNotBlank()) {
-                                            appendLine("Alternate-version reference only — do not continue from this version or overwrite its distinct choices:")
+                                            appendLine(if (aiTaskMode == "Continuity check") "SOURCE [ALTERNATE CHAPTER VERSION] — compare carefully; differences are not automatically contradictions:" else "Alternate-version reference only — do not continue from this version or overwrite its distinct choices:")
                                             append(referenceDraft.takeLast(700))
                                             appendLine()
                                         }
