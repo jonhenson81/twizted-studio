@@ -168,7 +168,7 @@ private fun decodeWorkspaceBackup(raw: String, prefs: android.content.SharedPref
             .mapKeys { it.key.removePrefix("studio_chat_") }.mapValues { it.value as String }
         return WorkspaceBackup(
             projects,
-            decodeGlobalCharacters(prefs.getString("global_characters_json", "[]")),
+            emptyList(),
             existingChats,
             prefs.getInt("editor_font_size", 16).coerceIn(14, 22),
             true
