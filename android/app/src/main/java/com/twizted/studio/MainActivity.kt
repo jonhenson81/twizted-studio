@@ -1069,14 +1069,14 @@ class MainActivity : ComponentActivity() {
                                         if (aiTaskMode == "Continuity check") {
                                             appendLine("TASK: READ-ONLY CONTINUITY ANALYSIS. Do not write story prose, continue the chapter, rewrite text, or propose replacement passages.")
                                             appendLine("Compare the active chapter and supplied earlier excerpts against the selected Story Bible references and book details. Report only evidence-based findings.")
-                                            appendLine("Use exactly these finding labels: CONFIRMED CONFLICT, POSSIBLE CONFLICT, UNRESOLVED / NEEDS AUTHOR DECISION, and NO ISSUE FOUND. For every finding, include an Evidence line that cites the exact supplied SOURCE label, such as [Chapter 2 — Title] or [Story Bible / Characters / Name]. Cite both sides when comparing sources. Include a short exact quotation when the supplied excerpt supports one; never fabricate or silently alter a quotation. Explain the conflict in plain language and distinguish explicit canon from inference. Do not invent missing facts or treat an omitted excerpt as proof that an event did not happen. If context is insufficient, say what source or detail is missing. Treat alternate-version differences as questions for the author unless another source establishes which version is canon. If no issue is found, state which sources were actually checked. End with a concise overall assessment.")
+                                            appendLine("Use exactly these finding labels: CONFIRMED CONFLICT, POSSIBLE CONFLICT, UNRESOLVED / NEEDS AUTHOR DECISION, and NO ISSUE FOUND. For every finding, include an Evidence line that cites the exact supplied SOURCE label, such as [Chapter 2 — Title / Manuscript], [Story Bible / Characters / Name], [Book Synopsis], or [Project Notes]. Cite both sides when comparing sources. Include a short exact quotation when the supplied excerpt supports one; never fabricate or silently alter a quotation. Explain the conflict in plain language and distinguish explicit canon from inference. Do not invent missing facts or treat an omitted excerpt as proof that an event did not happen. If context is insufficient, say what source or detail is missing. Treat alternate-version differences as questions for the author unless another source establishes which version is canon. If no issue is found, state which sources were actually checked. End with a concise overall assessment.")
                                         } else appendLine("TASK: WRITING ASSISTANCE. Preserve established canon and continuity.")
                                         append("Book: ").append(project.title).append(". ")
                                         if (project.author.isNotBlank()) append("Author: ").append(project.author).append(". ")
                                         if (project.genre.isNotBlank()) append("Genre: ").append(project.genre).append(". ")
                                         if (project.series.isNotBlank()) append("Series: ").append(project.series).append(". ")
-                                        if (project.synopsis.isNotBlank()) appendLine("Book synopsis: " + project.synopsis.take(500))
-                                        if (project.notes.isNotBlank()) appendLine("Project notes: " + project.notes.take(600))
+                                        if (project.synopsis.isNotBlank()) appendLine("SOURCE [Book Synopsis]: " + project.synopsis.take(500))
+                                        if (project.notes.isNotBlank()) appendLine("SOURCE [Project Notes]: " + project.notes.take(600))
                                         val currentChapterIndex = project.chapters.indexOfFirst { it.id == chapter?.id }
                                         append("ACTIVE CHAPTER: ")
                                         if (currentChapterIndex >= 0) append("Chapter ").append(currentChapterIndex + 1).append(" — ")
@@ -1124,7 +1124,7 @@ class MainActivity : ComponentActivity() {
                                             appendLine("The active draft is empty. Do not invent prior events; begin a suitable opening for this chapter.")
                                         }
                                         if (referenceDraft.isNotBlank()) {
-                                            appendLine(if (aiTaskMode == "Continuity check") "SOURCE [ALTERNATE CHAPTER VERSION] — compare carefully; differences are not automatically contradictions:" else "Alternate-version reference only — do not continue from this version or overwrite its distinct choices:")
+                                            appendLine(if (aiTaskMode == "Continuity check") "SOURCE [Chapter ${currentChapterIndex + 1} — ${chapter?.title ?: "Untitled"} / ${if (activeWritingView == "Edited") "Manuscript" else "Edited"} — alternate version] — compare carefully; differences are not automatically contradictions:" else "Alternate-version reference only — do not continue from this version or overwrite its distinct choices:")
                                             append(referenceDraft.takeLast(700))
                                             appendLine()
                                         }
