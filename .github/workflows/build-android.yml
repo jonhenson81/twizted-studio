@@ -1,6 +1,9 @@
 name: Build Twizted Studio Android
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -44,6 +47,7 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Prepare persistent APK signing
+        id: signing
         env:
           TWIZTED_KEYSTORE_BASE64: ${{ secrets.TWIZTED_KEYSTORE_BASE64 }}
           TWIZTED_KEYSTORE_PASSWORD: ${{ secrets.TWIZTED_KEYSTORE_PASSWORD }}
@@ -51,7 +55,15 @@ jobs:
           TWIZTED_KEY_PASSWORD: ${{ secrets.TWIZTED_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          test -n "$TWIZTED_KEYSTORE_BASE64" || { echo "::error::Persistent signing secret is required; refusing to create an un-updatable APK."; exit 1; }
+          if [ -z "$TWIZTED_KEYSTORE_BASE64" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+              echo "Persistent signing secrets are unavailable; running compile validation only."
+              echo "available=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Persistent signing secrets are required for distributable APK builds."
+            exit 1
+          fi
           test -n "$TWIZTED_KEYSTORE_PASSWORD"
           test -n "$TWIZTED_KEY_ALIAS"
           test -n "$TWIZTED_KEY_PASSWORD"
@@ -65,12 +77,14 @@ jobs:
             echo "TWIZTED_KEY_ALIAS=$TWIZTED_KEY_ALIAS"
             echo "TWIZTED_KEY_PASSWORD=$TWIZTED_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
+          echo "available=true" >> "$GITHUB_OUTPUT"
 
       - name: Build Debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Verify APK uses persistent signing key
+        if: steps.signing.outputs.available == 'true'
         env:
           TWIZTED_KEYSTORE_PATH: ${{ runner.temp }}/twizted-signing/upload.p12
           TWIZTED_KEYSTORE_PASSWORD: ${{ secrets.TWIZTED_KEYSTORE_PASSWORD }}
@@ -90,6 +104,7 @@ jobs:
           echo "Verified APK signer matches the persistent upload key."
 
       - name: Upload APK
+        if: steps.signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: TwiztedStudio-arm64-debug
