@@ -110,6 +110,21 @@ private fun scanLocalGgufModels(context: android.content.Context, treeUri: Uri):
     return found.sortedWith(compareByDescending<LocalModelCandidate> { it.sizeBytes }.thenBy { it.name.lowercase() })
 }
 private data class RemoteModelCandidate(val repository: String, val description: String, val downloads: Long, val ggufFiles: List<String>, val source: String = "Hugging Face", val url: String = "")
+private fun uniqueModelDestination(folder: File, requestedName: String): File {
+    val safeName = requestedName.substringAfterLast('/').substringAfterLast('\\\\')
+        .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+        .trim().trim('.').take(140).ifBlank { "imported-model.gguf" }
+    val stem = safeName.substringBeforeLast('.', safeName).ifBlank { "model" }
+    val extension = safeName.substringAfterLast('.', "gguf").let { ".$it" }
+    var candidate = File(folder, safeName)
+    var suffix = 2
+    while (candidate.exists()) {
+        candidate = File(folder, "$stem ($suffix)$extension")
+        suffix++
+    }
+    return candidate
+}
+
 private fun modelQuantization(fileName: String): String {
     val token = Regex("(?i)(?:^|[-_.])(IQ\\d+_[A-Z0-9]+|TQ\\d+_[01]|Q\\d+_[01]|Q\\d+(?:_K)?(?:_[SML])?|F16|F32|BF16|FP16|FP32)(?=[-_.]|$)")
         .find(fileName.substringBeforeLast('.', fileName))?.groupValues?.getOrNull(1)
@@ -803,9 +818,10 @@ class MainActivity : ComponentActivity() {
                                                 "The downloaded file is not a valid GGUF model."
                                             }
                                         }
+                                        val requestedName = Uri.decode(parsed.lastPathSegment.orEmpty())
+                                        val destination = uniqueModelDestination(folder, requestedName)
+                                        Files.move(incoming.toPath(), destination.toPath())
                                         nativeReleaseModel()
-                                        val destination = File(folder, "active-model.gguf")
-                                        Files.move(incoming.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
                                         destination.absolutePath
                                     } catch (error: Throwable) {
                                         incoming.delete()
@@ -849,9 +865,9 @@ class MainActivity : ComponentActivity() {
                                             "This file does not have a valid GGUF header."
                                         }
                                     }
+                                    val destination = uniqueModelDestination(modelDirectory, displayName)
+                                    Files.move(incoming.toPath(), destination.toPath())
                                     nativeReleaseModel()
-                                    val destination = File(modelDirectory, "active-model.gguf")
-                                    Files.move(incoming.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
                                     destination.absolutePath
                                 } catch (error: Throwable) {
                                     incoming.delete()
