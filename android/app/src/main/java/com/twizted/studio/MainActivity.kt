@@ -91,6 +91,7 @@ private data class ChapterData(val id: String, val title: String, val body: Stri
 private data class BibleEntry(val id: String, val title: String, val details: String)
 private data class GlobalCharacter(val id: String, val title: String, val details: String, val createdAt: Long = System.currentTimeMillis())
 private data class LocalModelCandidate(val uri: Uri, val name: String, val sizeBytes: Long, val modifiedAt: Long)
+private data class RemoteModelCandidate(val repository: String, val description: String, val downloads: Long, val ggufFiles: List<String>, val source: String = "Hugging Face")
 private data class StudioMessage(val role: String, val content: String, val createdAt: Long = System.currentTimeMillis())
 private fun decodeStudioMessages(raw: String?): List<StudioMessage> = runCatching {
     val array = JSONArray(raw ?: "[]")
@@ -427,6 +428,10 @@ class MainActivity : ComponentActivity() {
                 var localModelCandidates by remember { mutableStateOf<List<LocalModelCandidate>>(emptyList()) }
                 var localModelSearchQuery by remember { mutableStateOf("") }
                 var modelScanMessage by remember { mutableStateOf("") }
+                var modelCatalogQuery by remember { mutableStateOf("") }
+                var remoteModelResults by remember { mutableStateOf<List<RemoteModelCandidate>>(emptyList()) }
+                var modelCatalogMessage by remember { mutableStateOf("") }
+                var modelCatalogBusy by remember { mutableStateOf(false) }
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
                 var aiResultContext by remember { mutableStateOf("") }
@@ -612,6 +617,61 @@ class MainActivity : ComponentActivity() {
                             .onFailure { ioMessage = "PDF export failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
                     pendingBookPdf = null
+                }
+                val searchOnlineModels: () -> Unit = {
+                    val query = modelCatalogQuery.trim()
+                    if (query.isBlank()) {
+                        modelCatalogMessage = "Enter a model name or capability to search."
+                    } else {
+                        modelCatalogBusy = true
+                        modelCatalogMessage = "Searching Hugging Face for GGUF models…"
+                        coroutineScope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+                                    val request = okhttp3.Request.Builder()
+                                        .url("https://huggingface.co/api/models?search=$encoded&filter=gguf&sort=downloads&direction=-1&limit=30")
+                                        .header("User-Agent", "TwiztedStudio/0.1")
+                                        .build()
+                                    okhttp3.OkHttpClient.Builder()
+                                        .callTimeout(java.time.Duration.ofSeconds(25))
+                                        .build().newCall(request).execute().use { response ->
+                                            if (!response.isSuccessful) error("Hugging Face returned HTTP ${response.code}")
+                                            val payload = response.body?.string() ?: error("Empty model catalog response")
+                                            val array = JSONArray(payload)
+                                            (0 until array.length()).mapNotNull { index ->
+                                                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                                                val id = item.optString("id").ifBlank { item.optString("modelId") }
+                                                if (id.isBlank()) return@mapNotNull null
+                                                val siblings = item.optJSONArray("siblings") ?: JSONArray()
+                                                val gguf = (0 until siblings.length()).mapNotNull { i ->
+                                                    val file = siblings.optJSONObject(i)?.optString("rfilename").orEmpty()
+                                                    file.takeIf { it.endsWith(".gguf", ignoreCase = true) }
+                                                }
+                                                if (gguf.isEmpty()) return@mapNotNull null
+                                                RemoteModelCandidate(
+                                                    repository = id,
+                                                    description = item.optString("pipeline_tag", "GGUF model"),
+                                                    downloads = item.optLong("downloads", 0L),
+                                                    ggufFiles = gguf
+                                                )
+                                            }
+                                        }
+                                }
+                            }
+                            result.onSuccess { found ->
+                                remoteModelResults = found
+                                modelCatalogMessage = if (found.isEmpty()) {
+                                    "No GGUF repositories matched. Try a model family name such as Qwen, Llama, Gemma or Mistral."
+                                } else {
+                                    "Found ${found.size} Hugging Face repositories with GGUF files. Check each repository's license and model card before downloading."
+                                }
+                            }.onFailure { error ->
+                                modelCatalogMessage = "Online search failed: ${error.localizedMessage ?: "network error"}"
+                            }
+                            modelCatalogBusy = false
+                        }
+                    }
                 }
                 val importModelUri: (Uri, String?) -> Unit = { uri, suppliedName ->
                     coroutineScope.launch {
@@ -1494,6 +1554,49 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Text(if (modelPath.isBlank()) "No model selected" else "Active: ${File(modelPath).name}",
                                         color = if (modelPath.isBlank()) Muted else Purple, fontSize = 10.sp, maxLines = 1)
+
+                                    Divider(color = Color(0xFF403452))
+                                    Text("UNIFIED MODEL DISCOVERY", color = Starlight, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Text("Search this device and online model publishers. Local files are never uploaded during discovery.", color = Muted, fontSize = 10.sp)
+                                    OutlinedTextField(
+                                        value = modelCatalogQuery,
+                                        onValueChange = { modelCatalogQuery = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        placeholder = { Text("Search models: Qwen, Llama, Gemma…") },
+                                        colors = fieldColors()
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Button(onClick = searchOnlineModels, enabled = !modelCatalogBusy && modelCatalogQuery.isNotBlank(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))) {
+                                            Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(if (modelCatalogBusy) "Searching…" else "Search online")
+                                        }
+                                        Text("Hugging Face · GGUF", color = Muted, fontSize = 9.sp)
+                                    }
+                                    if (modelCatalogMessage.isNotBlank()) Text(modelCatalogMessage, color = Muted, fontSize = 10.sp)
+                                    remoteModelResults.take(12).forEach { remote ->
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().background(Color(0xFF171326), RoundedCornerShape(9.dp)).padding(9.dp),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Text(remote.repository, color = Paper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("${remote.ggufFiles.size} GGUF file(s) · ${remote.downloads} downloads", color = Muted, fontSize = 9.sp)
+                                            remote.ggufFiles.take(3).forEach { fileName ->
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(fileName, color = Starlight, fontSize = 9.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    TextButton(onClick = {
+                                                        val url = "https://huggingface.co/${remote.repository}/tree/main"
+                                                        runCatching {
+                                                            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
+                                                        }.onFailure { modelCatalogMessage = "Could not open the repository: ${it.localizedMessage}" }
+                                                    }) { Text("View", color = Purple, fontSize = 10.sp) }
+                                                }
+                                            }
+                                            if (remote.ggufFiles.size > 3) Text("+ ${remote.ggufFiles.size - 3} more GGUF files in repository", color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
                                     if (modelScanMessage.isNotBlank()) {
                                         Text(modelScanMessage, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                                     }
