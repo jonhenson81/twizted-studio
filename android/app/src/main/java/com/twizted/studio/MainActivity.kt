@@ -501,6 +501,8 @@ class MainActivity : ComponentActivity() {
                 var directModelUrl by remember { mutableStateOf("") }
                 var directDownloadMessage by remember { mutableStateOf("") }
                 var directDownloadBusy by remember { mutableStateOf(false) }
+                var directDownloadReceivedBytes by remember { mutableLongStateOf(0L) }
+                var directDownloadTotalBytes by remember { mutableLongStateOf(-1L) }
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
                 var aiResultContext by remember { mutableStateOf("") }
@@ -782,6 +784,8 @@ class MainActivity : ComponentActivity() {
                     val rawUrl = directModelUrl.trim()
                     coroutineScope.launch {
                         directDownloadBusy = true
+                        directDownloadReceivedBytes = 0L
+                        directDownloadTotalBytes = -1L
                         directDownloadMessage = "Checking download address…"
                         val result = withContext(Dispatchers.IO) {
                             runCatching {
@@ -801,9 +805,11 @@ class MainActivity : ComponentActivity() {
                                     require(response.isSuccessful) { "Download server returned HTTP ${response.code}." }
                                     require(response.request.url.isHttps) { "The download redirected to an insecure address; it was blocked." }
                                     val body = response.body ?: error("The download server returned an empty response.")
-                                    require(body.contentLength() <= 32L * 1024L * 1024L * 1024L || body.contentLength() < 0L) {
+                                    val contentLength = body.contentLength()
+                                    require(contentLength <= 32L * 1024L * 1024L * 1024L || contentLength < 0L) {
                                         "This model exceeds the 32 GB safety limit."
                                     }
+                                    withContext(Dispatchers.Main) { directDownloadTotalBytes = contentLength }
                                     val folder = File(filesDir, "models")
                                     if (!folder.exists() && !folder.mkdirs()) error("Could not create the model folder.")
                                     val incoming = File(folder, "incoming-download.gguf")
@@ -819,6 +825,9 @@ class MainActivity : ComponentActivity() {
                                                     received += count
                                                     require(received <= 32L * 1024L * 1024L * 1024L) { "Download exceeded the 32 GB safety limit." }
                                                     output.write(buffer, 0, count)
+                                                    withContext(Dispatchers.Main) {
+                                                        directDownloadReceivedBytes = received
+                                                    }
                                                 }
                                                 output.fd.sync()
                                             }
@@ -847,9 +856,12 @@ class MainActivity : ComponentActivity() {
                             prefs.edit().putString("model_path", path).apply()
                             refreshPrivateModels()
                             aiResult = ""
+                            directDownloadReceivedBytes = File(path).length()
                             directDownloadMessage = "Download verified. Model is now active in private storage."
                             ioMessage = "Online GGUF downloaded and validated."
                         }.onFailure { error ->
+                            directDownloadReceivedBytes = 0L
+                            directDownloadTotalBytes = -1L
                             directDownloadMessage = "Download failed: ${error.localizedMessage ?: "unknown error"}"
                         }
                         directDownloadBusy = false
@@ -1821,6 +1833,21 @@ class MainActivity : ComponentActivity() {
                                         Icon(Icons.Filled.CloudDownload, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(5.dp))
                                         Text(if (directDownloadBusy) "Downloading…" else "Download from URL")
+                                    }
+                                    if (directDownloadBusy) {
+                                        val hasKnownSize = directDownloadTotalBytes > 0L
+                                        val progress = if (hasKnownSize) {
+                                            (directDownloadReceivedBytes.toFloat() / directDownloadTotalBytes.toFloat()).coerceIn(0f, 1f)
+                                        } else 0f
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            if (hasKnownSize) {
+                                                LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth(), color = Purple)
+                                                Text("${(progress * 100).toInt()}% · ${"%.1f".format(directDownloadReceivedBytes / 1048576.0)} MB of ${"%.1f".format(directDownloadTotalBytes / 1048576.0)} MB", color = Muted, fontSize = 9.sp)
+                                            } else {
+                                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Purple)
+                                                Text("${"%.1f".format(directDownloadReceivedBytes / 1048576.0)} MB downloaded · total size unavailable", color = Muted, fontSize = 9.sp)
+                                            }
+                                        }
                                     }
                                     if (directDownloadMessage.isNotBlank()) Text(directDownloadMessage, color = Muted, fontSize = 10.sp)
                                     remoteModelResults.take(12).forEach { remote ->
