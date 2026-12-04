@@ -1633,35 +1633,6 @@ class MainActivity : ComponentActivity() {
                                     Text("${studioMessages.count { it.role == "user" }} prompts  •  Private on-device session", color = Muted, fontSize = 10.sp)
                                 }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                Text("DEVELOPMENT CONVERSATION", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                TextButton(onClick = { studioMessages = emptyList(); studioPrompt = "" }, enabled = !aiBusy) { Text("New chat") }
-                            }
-                            if (studioMessages.isEmpty()) {
-                                Surface(color = Color(0xFF171326), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        Text("What are we building?", color = Starlight, fontWeight = FontWeight.SemiBold)
-                                        Text("Explore plot directions, chapter structure, character arcs, worldbuilding, pacing, themes, or a book-wide revision plan. Discussion stays separate until you choose to carry an idea into the writing workflow.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-                                    }
-                                }
-                            }
-                            studioMessages.forEach { message ->
-                                val isUser = message.role == "user"
-                                Surface(color = if (isUser) Color(0xFF33264B) else Color(0xFF171326), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text(if (isUser) "AUTHOR" else "IDEAS STUDIO", color = if (isUser) Starlight else Purple, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                        Text(message.content, color = Paper, fontSize = 13.sp, lineHeight = 19.sp)
-                                        if (!isUser) {
-                                            TextButton(onClick = {
-                                                aiPrompt = "Use this development direction as guidance for the selected writing task. Do not change canon beyond the instructions I give in the Writing Oracle.\\n\\n" + message.content
-                                                activeTab = "AI Core"
-                                                aiTaskMode = "Writing"
-                                                ioMessage = "Development notes transferred to the Writing Oracle prompt. Review and edit before generating."
-                                            }, enabled = !aiBusy) { Text("Send to Writing Oracle") }
-                                        }
-                                    }
-                                }
-                            }
                             OutlinedTextField(value = studioPrompt, onValueChange = { studioPrompt = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 180.dp),
                                 label = { Text("Your idea, question, or development request") },
                                 placeholder = { Text("Example: Help me strengthen the midpoint and make the character's choice feel inevitable…") },
@@ -1714,6 +1685,43 @@ class MainActivity : ComponentActivity() {
                                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(7.dp))
                                 Text(if (aiBusy) "Thinking…" else "Discuss with Ideas Studio")
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Text("IDEAS STUDIO RESPONSE", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                TextButton(onClick = { studioMessages = emptyList(); studioPrompt = "" }, enabled = !aiBusy) { Text("Clear chat") }
+                            }
+                            Surface(color = Color(0xFF171326), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 430.dp)) {
+                                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (studioMessages.none { it.role == "assistant" }) {
+                                        if (aiBusy) {
+                                            Text("Ideas Studio is thinking…", color = Starlight, fontWeight = FontWeight.SemiBold)
+                                            Text("Your request is being processed on this device. The reply will appear in this panel.", color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                                        } else {
+                                            Text("Your AI responses will appear here", color = Starlight, fontWeight = FontWeight.SemiBold)
+                                            Text("Send a question or development idea above. Your conversation and the book's planning context will appear in this window.", color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                                        }
+                                    }
+                                    studioMessages.forEach { message ->
+                                        val isUser = message.role == "user"
+                                        Surface(color = if (isUser) Color(0xFF33264B) else Color(0xFF211833), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Text(if (isUser) "YOU" else "IDEAS STUDIO", color = if (isUser) Starlight else Purple, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                                Text(message.content, color = Paper, fontSize = 13.sp, lineHeight = 19.sp)
+                                                if (!isUser) {
+                                                    TextButton(onClick = {
+                                                        aiPrompt = "Use this development direction as guidance for the selected writing task. Do not change canon beyond the instructions I give in the Writing Oracle.\n\n" + message.content
+                                                        activeTab = "AI Core"
+                                                        aiTaskMode = "Writing"
+                                                        ioMessage = "Development notes transferred to the Writing Oracle prompt. Review and edit before generating."
+                                                    }, enabled = !aiBusy) { Text("Send to Writing Oracle") }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (aiBusy && studioMessages.any { it.role == "user" }) {
+                                        Text("Generating response…", color = Muted, fontSize = 11.sp)
+                                    }
+                                }
                             }
                             Text("Ideas Studio is a planning conversation, not an automatic editor. Nothing in your book changes unless you deliberately move approved guidance into a writing or editing action.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                         }
