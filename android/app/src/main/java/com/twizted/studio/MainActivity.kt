@@ -1153,11 +1153,15 @@ class MainActivity : ComponentActivity() {
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(if (aiTaskMode == "Continuity check") "CONTINUITY REPORT" else "SUGGESTED TEXT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         Text("${wordCount(aiResult)} words", color = Muted, fontSize = 10.sp)
+                                        if (aiTaskMode == "Continuity check") {
+                                            Text("Targeted review only: this report checks the supplied chapter excerpt, up to two earlier excerpts, and up to eight selected Story Bible entries. It is not a full-book scan.",
+                                                color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                        }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         TextButton(onClick = {
                                             clipboardManager.setText(AnnotatedString(aiResult))
-                                            ioMessage = "AI suggestion copied to clipboard."
+                                            ioMessage = if (aiTaskMode == "Continuity check") "Continuity report copied to clipboard." else "AI suggestion copied to clipboard."
                                         }) { Text("Copy") }
                                         TextButton(onClick = {
                                             aiResult = ""
