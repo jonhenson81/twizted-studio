@@ -425,6 +425,7 @@ class MainActivity : ComponentActivity() {
                 var saved by remember { mutableStateOf(true) }
                 var ioMessage by remember { mutableStateOf(listOf(initialProjectLoad.error, initialGlobalCharacterLoad.error).filter { it.isNotBlank() }.joinToString(" ")) }
                 var modelPath by remember { mutableStateOf(prefs.getString("model_path", "") ?: "") }
+                var savedModelFolderUri by remember { mutableStateOf(prefs.getString("model_folder_uri", "") ?: "") }
                 var localModelCandidates by remember { mutableStateOf<List<LocalModelCandidate>>(emptyList()) }
                 var localModelSearchQuery by remember { mutableStateOf("") }
                 var modelScanMessage by remember { mutableStateOf("") }
@@ -820,6 +821,11 @@ class MainActivity : ComponentActivity() {
                     if (treeUri != null) {
                         runCatching {
                             contentResolver.takePersistableUriPermission(treeUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }.onSuccess {
+                            savedModelFolderUri = treeUri.toString()
+                            prefs.edit().putString("model_folder_uri", savedModelFolderUri).apply()
+                        }.onFailure {
+                            modelScanMessage = "Folder access was granted for this scan, but Android could not save it for next time."
                         }
                         coroutineScope.launch {
                             aiBusy = true
@@ -1647,7 +1653,13 @@ class MainActivity : ComponentActivity() {
                                     Text("Private, on-device writing assistance. Your manuscript stays on this device.", color = Muted, fontSize = 11.sp)
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedButton(onClick = { modelImportLauncher.launch(arrayOf("application/octet-stream", "*/*")) }, enabled = !aiBusy) { Text("Import GGUF") }
-                                        OutlinedButton(onClick = { modelFolderScanLauncher.launch(null) }, enabled = !aiBusy) { Text("Find on device") }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val initialFolder = savedModelFolderUri.takeIf { it.isNotBlank() }?.let(Uri::parse)
+                                                modelFolderScanLauncher.launch(initialFolder)
+                                            },
+                                            enabled = !aiBusy
+                                        ) { Text(if (savedModelFolderUri.isBlank()) "Find on device" else "Rescan saved folder") }
                                     }
                                     Text(if (modelPath.isBlank()) "No model selected" else "Active: ${File(modelPath).name}",
                                         color = if (modelPath.isBlank()) Muted else Purple, fontSize = 10.sp, maxLines = 1)
