@@ -881,7 +881,21 @@ class MainActivity : ComponentActivity() {
                                 val incoming = File(modelDirectory, "incoming-model.gguf")
                                 try {
                                     contentResolver.openInputStream(uri)?.use { input ->
-                                        FileOutputStream(incoming).use { output -> input.copyTo(output) }
+                                        FileOutputStream(incoming).use { output ->
+                                            val buffer = ByteArray(1024 * 1024)
+                                            var copied = 0L
+                                            while (true) {
+                                                val count = input.read(buffer)
+                                                if (count < 0) break
+                                                if (count == 0) continue
+                                                copied += count
+                                                require(copied <= 32L * 1024L * 1024L * 1024L) {
+                                                    "This model exceeds the 32 GB safety limit."
+                                                }
+                                                output.write(buffer, 0, count)
+                                            }
+                                            output.fd.sync()
+                                        }
                                     } ?: error("Could not open the selected model")
                                     require(incoming.length() >= 4L) { "The selected model file is empty or incomplete." }
                                     val magic = ByteArray(4)
