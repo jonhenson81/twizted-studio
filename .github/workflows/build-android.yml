@@ -1,14 +1,28 @@
 name: Build Twizted Studio Android
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
+      - 'fix/**'
+      - 'feature/**'
+      - 'develop/**'
   workflow_dispatch:
+
+concurrency:
+  group: android-build-${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -16,7 +30,7 @@ jobs:
           submodules: recursive
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -24,7 +38,7 @@ jobs:
       - name: Install Android SDK & NDK
         run: |
           SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMGR" --licenses > /dev/null
+          yes | "$SDKMGR" --licenses >/dev/null || true
           "$SDKMGR" --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
       - name: Set up Gradle
@@ -32,12 +46,68 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
+      - name: Prepare persistent APK signing
+        id: signing
+        env:
+          TWIZTED_KEYSTORE_BASE64: ${{ secrets.TWIZTED_KEYSTORE_BASE64 }}
+          TWIZTED_KEYSTORE_PASSWORD: ${{ secrets.TWIZTED_KEYSTORE_PASSWORD }}
+          TWIZTED_KEY_ALIAS: ${{ secrets.TWIZTED_KEY_ALIAS }}
+          TWIZTED_KEY_PASSWORD: ${{ secrets.TWIZTED_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TWIZTED_KEYSTORE_BASE64" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+              echo "Persistent signing secrets are unavailable; running compile validation only."
+              echo "available=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Persistent signing secrets are required for distributable APK builds."
+            exit 1
+          fi
+          test -n "$TWIZTED_KEYSTORE_PASSWORD"
+          test -n "$TWIZTED_KEY_ALIAS"
+          test -n "$TWIZTED_KEY_PASSWORD"
+          mkdir -p "$RUNNER_TEMP/twizted-signing"
+          printf '%s' "$TWIZTED_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/twizted-signing/upload.p12"
+          test -s "$RUNNER_TEMP/twizted-signing/upload.p12"
+          keytool -list -keystore "$RUNNER_TEMP/twizted-signing/upload.p12" -storetype PKCS12 -storepass "$TWIZTED_KEYSTORE_PASSWORD" -alias "$TWIZTED_KEY_ALIAS" >/dev/null
+          {
+            echo "TWIZTED_KEYSTORE_PATH=$RUNNER_TEMP/twizted-signing/upload.p12"
+            echo "TWIZTED_KEYSTORE_PASSWORD=$TWIZTED_KEYSTORE_PASSWORD"
+            echo "TWIZTED_KEY_ALIAS=$TWIZTED_KEY_ALIAS"
+            echo "TWIZTED_KEY_PASSWORD=$TWIZTED_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK uses persistent signing key
+        if: steps.signing.outputs.available == 'true'
+        env:
+          TWIZTED_KEYSTORE_PATH: ${{ runner.temp }}/twizted-signing/upload.p12
+          TWIZTED_KEYSTORE_PASSWORD: ${{ secrets.TWIZTED_KEYSTORE_PASSWORD }}
+          TWIZTED_KEY_ALIAS: ${{ secrets.TWIZTED_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          APK="$(find android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          EXPECTED="$(keytool -list -v -keystore "$TWIZTED_KEYSTORE_PATH" -storetype PKCS12 -storepass "$TWIZTED_KEYSTORE_PASSWORD" -alias "$TWIZTED_KEY_ALIAS" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          ACTUAL="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | sed -n 's/^[[:space:]]*Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$EXPECTED"
+          test -n "$ACTUAL"
+          if [ "$EXPECTED" != "$ACTUAL" ]; then
+            echo "::error::APK certificate does not match the persistent upload key."
+            exit 1
+          fi
+          echo "Verified APK signer matches the persistent upload key."
 
       - name: Upload APK
+        if: steps.signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: TwiztedStudio-arm64-debug
           path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
