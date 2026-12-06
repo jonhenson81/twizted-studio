@@ -816,15 +816,7 @@ class MainActivity : ComponentActivity() {
                                     try {
                                         body.byteStream().use { input ->
                                             FileOutputStream(incoming).use { output ->
-                                                val buffer = ByteArray(1024 * 1024)
-                                                var received = 0L
-                                                while (true) {
-                                                    val count = input.read(buffer)
-                                                    if (count < 0) break
-                                                    if (count == 0) continue
-                                                    received += count
-                                                    require(received <= 32L * 1024L * 1024L * 1024L) { "Download exceeded the 32 GB safety limit." }
-                                                    output.write(buffer, 0, count)
+                                                copyModelStreamBounded(input, output) { received ->
                                                     withContext(Dispatchers.Main) {
                                                         directDownloadReceivedBytes = received
                                                     }
@@ -878,18 +870,7 @@ class MainActivity : ComponentActivity() {
                                 try {
                                     contentResolver.openInputStream(uri)?.use { input ->
                                         FileOutputStream(incoming).use { output ->
-                                            val buffer = ByteArray(1024 * 1024)
-                                            var copied = 0L
-                                            while (true) {
-                                                val count = input.read(buffer)
-                                                if (count < 0) break
-                                                if (count == 0) continue
-                                                copied += count
-                                                require(copied <= 32L * 1024L * 1024L * 1024L) {
-                                                    "This model exceeds the 32 GB safety limit."
-                                                }
-                                                output.write(buffer, 0, count)
-                                            }
+                                            copyModelStreamBounded(input, output)
                                             output.fd.sync()
                                         }
                                     } ?: error("Could not open the selected model")
