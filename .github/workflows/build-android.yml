@@ -79,6 +79,10 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "available=true" >> "$GITHUB_OUTPUT"
 
+      - name: Run JVM unit tests
+        working-directory: android
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build Debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon --stacktrace

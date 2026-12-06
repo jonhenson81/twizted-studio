@@ -110,26 +110,6 @@ private fun scanLocalGgufModels(context: android.content.Context, treeUri: Uri):
     return found.sortedWith(compareByDescending<LocalModelCandidate> { it.sizeBytes }.thenBy { it.name.lowercase() })
 }
 private data class RemoteModelCandidate(val repository: String, val description: String, val downloads: Long, val ggufFiles: List<String>, val source: String = "Hugging Face", val url: String = "")
-private fun hasValidGgufHeader(file: File): Boolean = runCatching {
-    if (!file.isFile || file.length() < 24L) return@runCatching false
-    val header = ByteArray(24)
-    file.inputStream().use { input ->
-        var offset = 0
-        while (offset < header.size) {
-            val count = input.read(header, offset, header.size - offset)
-            if (count < 0) return@runCatching false
-            if (count > 0) offset += count
-        }
-    }
-    if (String(header, 0, 4, Charsets.US_ASCII) != "GGUF") return@runCatching false
-    val fields = java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-    fields.position(4)
-    val version = fields.int
-    val tensorCount = fields.long
-    val metadataCount = fields.long
-    version in 1..3 && tensorCount > 0L && metadataCount >= 0L
-}.getOrDefault(false)
-
 private fun uniqueModelDestination(folder: File, requestedName: String): File {
     val safeName = requestedName.substringAfterLast('/').substringAfterLast(92.toChar())
         .replace(Regex("[^A-Za-z0-9._ -]"), "_")
