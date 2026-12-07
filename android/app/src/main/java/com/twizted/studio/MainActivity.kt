@@ -1712,13 +1712,13 @@ class MainActivity : ComponentActivity() {
                                     Text("✦  THE WRITING ORACLE", color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.25.sp)
                                     Text("Private, on-device writing assistance. Your manuscript stays on this device.", color = Muted, fontSize = 11.sp)
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = { modelImportLauncher.launch(arrayOf("application/octet-stream", "*/*")) }, enabled = !aiBusy) { Text("Import GGUF") }
+                                        OutlinedButton(onClick = { modelImportLauncher.launch(arrayOf("application/octet-stream", "*/*")) }, enabled = !aiBusy && !directDownloadBusy) { Text("Import GGUF") }
                                         OutlinedButton(
                                             onClick = {
                                                 val initialFolder = savedModelFolderUri.takeIf { it.isNotBlank() }?.let(Uri::parse)
                                                 modelFolderScanLauncher.launch(initialFolder)
                                             },
-                                            enabled = !aiBusy
+                                            enabled = !aiBusy && !directDownloadBusy
                                         ) { Text(if (savedModelFolderUri.isBlank()) "Find on device" else "Rescan saved folder") }
                                     }
                                     Text(if (modelPath.isBlank()) "No model selected" else "Active: ${File(modelPath).name}",
@@ -1906,7 +1906,7 @@ class MainActivity : ComponentActivity() {
                                                     Text("${if (candidate.sizeBytes > 0L) "${"%.2f".format(candidate.sizeBytes / 1073741824.0)} GB" else "Size unavailable"} · ${modelQuantization(candidate.name)}",
                                                         color = Muted, fontSize = 9.sp)
                                                 }
-                                                TextButton(onClick = { importModelUri(candidate.uri, candidate.name) }, enabled = !aiBusy) {
+                                                TextButton(onClick = { importModelUri(candidate.uri, candidate.name) }, enabled = !aiBusy && !directDownloadBusy) {
                                                     Text("Use model", color = Purple, fontSize = 10.sp)
                                                 }
                                             }
