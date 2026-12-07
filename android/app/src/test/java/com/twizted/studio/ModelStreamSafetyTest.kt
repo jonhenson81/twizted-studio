@@ -3,6 +3,7 @@ package com.twizted.studio
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.concurrent.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,5 +51,13 @@ class ModelStreamSafetyTest {
             copyModelStreamBounded(brokenInput, ByteArrayOutputStream(), maxBytes = 4L)
         }.exceptionOrNull()
         assertTrue(failure is IOException)
+    }
+
+    @Test fun doesNotSwallowCancellation() {
+        val cancellation = CancellationException("transfer cancelled")
+        val propagated = runCatching {
+            runCatchingNonCancellation { throw cancellation }
+        }.exceptionOrNull()
+        assertTrue("Cancellation must propagate to the coroutine", propagated === cancellation)
     }
 }
