@@ -728,7 +728,33 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                 }.onSuccess { found.addAll(it) }
-                                    .onFailure { failures.add("Hugging Face: ${it.localizedMessage ?: "unavailable"}") }
+                                    .onFailure { failures.add("Hugging Face popular search: ${it.localizedMessage ?: "unavailable"}") }
+                                runCatching {
+                                    val request = okhttp3.Request.Builder()
+                                        .url("https://huggingface.co/api/models?search=$encoded&sort=lastModified&direction=-1&limit=100&expand%5B%5D=siblings&expand%5B%5D=downloads&expand%5B%5D=pipeline_tag")
+                                        .header("User-Agent", "TwiztedStudio/0.1").build()
+                                    okhttp3.OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(25)).build()
+                                        .newCall(request).execute().use { response ->
+                                            if (!response.isSuccessful) error("HTTP ${response.code}")
+                                            val array = JSONArray(response.body?.string() ?: error("empty response"))
+                                            (0 until array.length()).mapNotNull { index ->
+                                                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                                                val id = item.optString("id").ifBlank { item.optString("modelId") }
+                                                if (id.isBlank()) return@mapNotNull null
+                                                val siblings = item.optJSONArray("siblings") ?: JSONArray()
+                                                val gguf = (0 until siblings.length()).mapNotNull { i ->
+                                                    siblings.optJSONObject(i)?.optString("rfilename").orEmpty()
+                                                        .takeIf { it.endsWith(".gguf", ignoreCase = true) }
+                                                }
+                                                if (gguf.isEmpty()) return@mapNotNull null
+                                                RemoteModelCandidate(id, item.optString("pipeline_tag", "GGUF model"),
+                                                    item.optLong("downloads", 0L), gguf, "Hugging Face", "https://huggingface.co/$id")
+                                            }
+                                        }
+                                }.onSuccess { recent ->
+                                    val popularIds = found.filter { it.source == "Hugging Face" }.map { it.repository }.toSet()
+                                    found.addAll(0, recent.filterNot { it.repository in popularIds })
+                                }.onFailure { failures.add("Hugging Face recent search: ${it.localizedMessage ?: "unavailable"}") }
                                 runCatching {
                                     val request = okhttp3.Request.Builder()
                                         .url("https://api.github.com/search/repositories?q=$encoded+GGUF&sort=stars&order=desc&per_page=20")
