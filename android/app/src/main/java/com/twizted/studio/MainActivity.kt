@@ -1702,6 +1702,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         "AI Core" -> {
+                            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Surface(
                                 color = Color(0xFF211833),
                                 shape = RoundedCornerShape(19.dp),
@@ -2259,6 +2260,7 @@ class MainActivity : ComponentActivity() {
                                         TextButton(onClick = { showAiReplaceConfirm = false }) { Text("Cancel") }
                                     }
                                 )
+                            }
                             }
                         }
                         "Ideas" -> {
