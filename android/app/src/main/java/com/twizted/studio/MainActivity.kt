@@ -707,7 +707,7 @@ class MainActivity : ComponentActivity() {
                                 val encoded = java.net.URLEncoder.encode(query, "UTF-8")
                                 runCatching {
                                     val request = okhttp3.Request.Builder()
-                                        .url("https://huggingface.co/api/models?search=$encoded&filter=gguf&sort=downloads&direction=-1&limit=30")
+                                        .url("https://huggingface.co/api/models?search=$encoded&sort=downloads&direction=-1&limit=100&expand%5B%5D=siblings&expand%5B%5D=downloads&expand%5B%5D=pipeline_tag")
                                         .header("User-Agent", "TwiztedStudio/0.1").build()
                                     okhttp3.OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(25)).build()
                                         .newCall(request).execute().use { response ->
@@ -764,8 +764,13 @@ class MainActivity : ComponentActivity() {
                             }
                             modelCatalogMessage = buildString {
                                 append("Local: ${localScan.first.count { it.name.contains(query, ignoreCase = true) }} matching file(s). ")
-                                append("Hugging Face: ${found.count { it.source == "Hugging Face" }} result(s); ")
-                                append("GitHub: ${found.count { it.source == "GitHub" }} result(s). ")
+                                val huggingFaceCount = found.count { it.source == "Hugging Face" }
+                                val githubCount = found.count { it.source == "GitHub" }
+                                append("Hugging Face: $huggingFaceCount GGUF repository match(es); ")
+                                append("GitHub: $githubCount repository lead(s). ")
+                                if (huggingFaceCount == 0 && failures.none { it.startsWith("Hugging Face:") }) {
+                                    append("No matching GGUF files were found in the first 100 Hugging Face model matches. ")
+                                }
                                 if (found.any { it.source == "GitHub" }) append("GitHub entries are repository leads; inspect their files and licenses. ")
                                 if (failures.isNotEmpty()) append("Online source errors: ").append(failures.joinToString("; ")).append(". ")
                                 if (localScan.second.isNotBlank()) append("Local scan: ").append(localScan.second).append(". ")
