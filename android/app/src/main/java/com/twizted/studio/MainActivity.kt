@@ -788,7 +788,7 @@ class MainActivity : ComponentActivity() {
                         directDownloadTotalBytes = -1L
                         directDownloadMessage = "Checking download address…"
                         val result = withContext(Dispatchers.IO) {
-                            runCatching {
+                            runCatchingNonCancellation {
                                 val parsed = Uri.parse(rawUrl)
                                 require(parsed.scheme.equals("https", true) && !parsed.host.isNullOrBlank()) {
                                     "Use a complete HTTPS download address. Insecure HTTP links are not accepted."
@@ -859,7 +859,7 @@ class MainActivity : ComponentActivity() {
                     coroutineScope.launch {
                         aiBusy = true
                         val result = withContext(Dispatchers.IO) {
-                            runCatching {
+                            runCatchingNonCancellation {
                                 val modelDirectory = File(filesDir, "models")
                                 if (!modelDirectory.exists() && !modelDirectory.mkdirs()) error("Could not create the model folder")
                                 val displayName = suppliedName ?: contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
