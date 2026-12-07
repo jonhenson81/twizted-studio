@@ -2,6 +2,7 @@ package com.twizted.studio
 
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.CancellationException
 
 internal const val MAX_MODEL_FILE_BYTES: Long = 32L * 1024L * 1024L * 1024L
 private const val MODEL_COPY_BUFFER_BYTES = 1024 * 1024
@@ -40,4 +41,18 @@ internal suspend fun copyModelStreamBounded(
         }
     }
     return copied
+}
+
+/**
+ * Converts ordinary failures into a Result while preserving coroutine cancellation.
+ * Cancellation must propagate so a cancelled transfer cannot continue as a normal failure.
+ */
+internal inline fun <T> runCatchingNonCancellation(block: () -> T): Result<T> {
+    return try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Throwable) {
+        Result.failure(failure)
+    }
 }
