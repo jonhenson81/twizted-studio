@@ -763,7 +763,7 @@ class MainActivity : ComponentActivity() {
                                 "No local GGUF files found in the saved folder."
                             }
                             modelCatalogMessage = buildString {
-                                append("Local: ${localScan.first.count { it.name.contains(query, ignoreCase = true) }} matching file(s). ")
+                                append("Selected folder: ${localScan.first.count { it.name.contains(query, ignoreCase = true) }} matching GGUF file(s); private library: ${privateModelFiles.count { it.name.contains(query, ignoreCase = true) }} matching file(s). ")
                                 val huggingFaceCount = found.count { it.source == "Hugging Face" }
                                 val githubCount = found.count { it.source == "GitHub" }
                                 append("Hugging Face: $huggingFaceCount GGUF repository match(es); ")
@@ -1725,7 +1725,7 @@ class MainActivity : ComponentActivity() {
                                                 modelFolderScanLauncher.launch(initialFolder)
                                             },
                                             enabled = !aiBusy && !directDownloadBusy
-                                        ) { Text(if (savedModelFolderUri.isBlank()) "Find on device" else "Rescan saved folder") }
+                                        ) { Text(if (savedModelFolderUri.isBlank()) "Choose model folder" else "Rescan selected folder") }
                                     }
                                     Text(if (modelPath.isBlank()) "No model selected" else "Active: ${File(modelPath).name}",
                                         color = if (modelPath.isBlank()) Muted else Purple, fontSize = 10.sp, maxLines = 1)
@@ -1783,7 +1783,7 @@ class MainActivity : ComponentActivity() {
 
                                     Divider(color = Color(0xFF403452))
                                     Text("UNIFIED MODEL DISCOVERY", color = Starlight, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                    Text("Search this device and online model publishers. Local files are never uploaded during discovery.", color = Muted, fontSize = 10.sp)
+                                    Text("Search your Twizted library and a folder you choose, plus online model publishers. Android requires folder permission; other apps’ private folders cannot be scanned. Local files are never uploaded.", color = Muted, fontSize = 10.sp)
                                     OutlinedTextField(
                                         value = modelCatalogQuery,
                                         onValueChange = { modelCatalogQuery = it },
