@@ -3170,6 +3170,10 @@ class MainActivity : ComponentActivity() {
                                             if (files.size > 8) Text("…and ${files.size - 8} more", color = Muted, fontSize = 9.sp)
                                         }
                                     }
+                                    val assetCount = scan.files.count { it.section == BookImportSection.ASSET }
+                                    if (assetCount > 0) {
+                                        Text("$assetCount image/PDF asset files detected. Binary asset copying is not enabled in this first importer pass; these files will remain in GitHub and won't be silently discarded.", color = Color(0xFFE8C98A), fontSize = 9.sp)
+                                    }
                                     if (githubLoadedFiles.isNotEmpty()) {
                                         val loaded = githubLoadedFiles.count { it.content != null }
                                         val chapterCount = githubLoadedFiles.count { it.section == BookImportSection.CHAPTER && it.content != null }
