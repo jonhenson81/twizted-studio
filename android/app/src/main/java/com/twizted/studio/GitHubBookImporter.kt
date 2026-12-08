@@ -33,6 +33,7 @@ internal object GitHubBookImporter {
     private const val MAX_FILE_BYTES = 2 * 1024 * 1024L
     private const val MAX_TOTAL_BYTES = 12 * 1024 * 1024L
     private val textExtensions = setOf("md", "markdown", "txt", "json", "yaml", "yml", "csv", "xml", "html", "htm", "rtf")
+    private val assetExtensions = setOf("pdf", "png", "jpg", "jpeg", "webp", "svg", "gif", "bmp")
 
     fun parseRepositoryUrl(input: String): Pair<String, String> {
         val normalized = input.trim().removeSuffix(".git").trimEnd('/')
@@ -56,7 +57,11 @@ internal object GitHubBookImporter {
             val size = item.optLong("size", 0L)
             if (path.isBlank() || size < 0L) continue
             val extension = path.substringAfterLast('.', "").lowercase()
-            if (extension !in textExtensions) continue
+            if (extension !in textExtensions && extension !in assetExtensions) continue
+            if (extension in assetExtensions) {
+                candidates += GitHubBookFile(path, path.substringAfterLast('/'), BookImportSection.ASSET, size)
+                continue
+            }
             if (size > MAX_FILE_BYTES) {
                 candidates += GitHubBookFile(path, path.substringAfterLast('/'), BookImportSection.UNCLASSIFIED, size)
                 continue
@@ -69,6 +74,7 @@ internal object GitHubBookImporter {
     fun loadTextFiles(scan: GitHubBookScan, token: String): List<GitHubBookFile> {
         var totalBytes = 0L
         return scan.files.map { file ->
+            if (file.section == BookImportSection.ASSET) return@map file
             if (file.section == BookImportSection.UNCLASSIFIED && file.sizeBytes > MAX_FILE_BYTES) return@map file
             if (file.sizeBytes > MAX_FILE_BYTES || totalBytes + file.sizeBytes > MAX_TOTAL_BYTES) return@map file
             val encodedPath = file.path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
@@ -91,14 +97,14 @@ internal object GitHubBookImporter {
         return when {
             parts.any { it in setOf("characters", "cast", "character-profiles", "character_profiles") } -> BookImportSection.CHARACTER
             parts.any { it in setOf("locations", "settings", "places", "world-locations") } -> BookImportSection.LOCATION
-            parts.any { it in setOf("lore", "worldbuilding", "world-building", "history", "magic-system", "glossary", "lineages", "languages") } -> BookImportSection.LORE
+            parts.any { it in setOf("lore", "worldbuilding", "world-building", "story-bible", "story_bible", "world-bible", "history", "magic-system", "glossary", "lineages", "languages") } -> BookImportSection.LORE
             parts.any { it in setOf("research", "references", "sources", "bibliography") } -> BookImportSection.RESEARCH
             parts.any { it in setOf("ideas", "brainstorm", "brainstorming", "outlines", "plot", "planning") } -> BookImportSection.IDEA
             parts.any { it in setOf("drafts", "alternate-drafts", "versions", "revisions") } -> BookImportSection.DRAFT
             parts.any { it in setOf("assets", "images", "maps", "art", "attachments") } -> BookImportSection.ASSET
-            file in setOf("readme.md", "book.json", "metadata.json", "manifest.json", "story-bible.md", "story_bible.md") -> BookImportSection.METADATA
+            file in setOf("readme.md", "book.json", "metadata.json", "manifest.json") -> BookImportSection.METADATA
             parts.any { it in setOf("chapters", "manuscript", "book", "episodes") } ||
-                Regex("(?i)^(chapter|ch|prologue|epilogue)[ _.-]*[0-9ivx]*").containsMatchIn(stem) -> BookImportSection.CHAPTER
+                (Regex("(?i)^(chapter|ch|prologue|epilogue)[ _.-]*[0-9ivx]*").containsMatchIn(stem) || Regex("^[0-9]{1,3}[ _.-]+").containsMatchIn(stem)) -> BookImportSection.CHAPTER
             all.contains("draft") -> BookImportSection.DRAFT
             all.contains("character") -> BookImportSection.CHARACTER
             all.contains("location") || all.contains("setting") -> BookImportSection.LOCATION
