@@ -198,14 +198,16 @@ private data class WorkspaceBackup(
     val globalCharacters: List<GlobalCharacter>,
     val studioChats: Map<String, String>,
     val editorFontSize: Int,
-    val isLegacy: Boolean
+    val isLegacy: Boolean,
+    val assetContents: Map<String, String> = emptyMap()
 )
 
 private fun encodeWorkspaceBackup(
     projects: List<ProjectData>,
     globalCharacters: List<GlobalCharacter>,
     prefs: android.content.SharedPreferences,
-    editorFontSize: Int
+    editorFontSize: Int,
+    filesDir: File
 ): String {
     val chats = JSONObject()
     prefs.all.forEach { (key, value) ->
@@ -213,9 +215,25 @@ private fun encodeWorkspaceBackup(
             chats.put(key.removePrefix("studio_chat_"), JSONArray(value))
         }
     }
+    val assetContents = JSONObject()
+    var totalAssetBytes = 0L
+    projects.forEach { project ->
+        project.assets.forEach { asset ->
+            val canonicalRoot = File(filesDir, "imported-assets").canonicalFile
+            val assetFile = File(filesDir, asset.relativePath).canonicalFile
+            require(assetFile.path.startsWith(canonicalRoot.path + File.separator) && assetFile.isFile) {
+                "Attachment ${asset.name} is missing or outside its book storage folder."
+            }
+            totalAssetBytes += assetFile.length()
+            require(totalAssetBytes <= 40L * 1024L * 1024L) { "Attachments exceed the 40 MB complete-backup limit." }
+            val key = "${project.id}/${asset.relativePath}"
+            assetContents.put(key, android.util.Base64.encodeToString(assetFile.readBytes(), android.util.Base64.NO_WRAP))
+        }
+    }
     return JSONObject()
         .put("format", "twizted-studio-workspace")
-        .put("version", 2)
+        .put("version", 3)
+        .put("assetContents", assetContents)
         .put("projects", JSONArray(encodeProjects(projects)))
         .put("globalCharacters", JSONArray(encodeGlobalCharacters(globalCharacters)))
         .put("studioChats", chats)
@@ -239,7 +257,7 @@ private fun decodeWorkspaceBackup(raw: String, prefs: android.content.SharedPref
     }
     val root = JSONObject(raw)
     require(root.optString("format") == "twizted-studio-workspace") { "This is not a Twizted Studio workspace backup." }
-    require(root.optInt("version") == 2) { "This workspace backup version is not supported." }
+    require(root.optInt("version") in 2..3) { "This workspace backup version is not supported." }
     val projectsJson = root.optJSONArray("projects") ?: error("Workspace backup has no project list.")
     val restoredProjects = decodeProjects(projectsJson.toString(), prefs)
     val charactersJson = root.optJSONArray("globalCharacters") ?: error("Workspace backup has no global character collection.")
@@ -259,8 +277,20 @@ private fun decodeWorkspaceBackup(raw: String, prefs: android.content.SharedPref
         }
         chats[projectId] = messages.toString()
     }
+    val assetContents = mutableMapOf<String, String>()
+    val assetsJson = root.optJSONObject("assetContents") ?: JSONObject()
+    val assetKeys = assetsJson.keys()
+    var totalAssetBytes = 0L
+    while (assetKeys.hasNext()) {
+        val key = assetKeys.next()
+        val encoded = assetsJson.optString(key)
+        val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+        totalAssetBytes += bytes.size
+        require(bytes.isNotEmpty() && totalAssetBytes <= 40L * 1024L * 1024L) { "Backup attachments are empty or exceed the 40 MB limit." }
+        assetContents[key] = encoded
+    }
     return WorkspaceBackup(restoredProjects, restoredCharacters, chats,
-        root.optInt("editorFontSize", 16).coerceIn(14, 22), false)
+        root.optInt("editorFontSize", 16).coerceIn(14, 22), false, assetContents)
 }
 private data class ProjectData(
     val id: String,
@@ -678,10 +708,10 @@ class MainActivity : ComponentActivity() {
                         runCatching {
                             require(projectDataSafeToSave) { "Book data needs recovery before a complete backup can be created." }
                             require(globalCharactersSafeToSave) { "The global character collection needs recovery before a complete backup can be created." }
-                            val backup = encodeWorkspaceBackup(projects, globalCharacters, prefs, editorFontSize)
+                            val backup = encodeWorkspaceBackup(projects, globalCharacters, prefs, editorFontSize, filesDir)
                             contentResolver.openOutputStream(uri)?.use { it.write(backup.toByteArray(Charsets.UTF_8)) }
                                 ?: error("Could not open the backup destination")
-                        }.onSuccess { ioMessage = "Complete workspace backup exported, including books, global characters, Ideas Studio chats, and editor settings." }
+                        }.onSuccess { ioMessage = "Complete workspace backup exported, including books, Story Bible data, chats, settings, and ${projects.sumOf { it.assets.size }} attachments." }
                             .onFailure { ioMessage = "Backup export failed: ${it.localizedMessage ?: "unknown error"}" }
                     }
                 }
