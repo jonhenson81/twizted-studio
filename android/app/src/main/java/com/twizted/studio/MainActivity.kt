@@ -1,6 +1,8 @@
 package com.twizted.studio
 
 import android.os.Bundle
+import android.content.Intent
+import androidx.core.content.FileProvider
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -2900,10 +2902,39 @@ class MainActivity : ComponentActivity() {
                                     Text("No imported attachments are stored for this book.", color = Muted, fontSize = 11.sp)
                                 } else {
                                     detailAssets.forEach { asset ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(asset.name, color = Paper, fontSize = 11.sp)
-                                            Text("${asset.mimeType} · ${"%.1f".format(asset.sizeBytes / 1024.0)} KB · source: ${asset.sourcePath}",
-                                                color = Muted, fontSize = 9.sp)
+                                        TextButton(
+                                            onClick = {
+                                                runCatching {
+                                                    val root = File(filesDir, "imported-assets").canonicalFile
+                                                    val file = File(filesDir, asset.relativePath).canonicalFile
+                                                    require(file.path.startsWith(root.path + File.separator) && file.isFile) {
+                                                        "This attachment is missing from this book's private storage."
+                                                    }
+                                                    val contentUri = FileProvider.getUriForFile(
+                                                        this@MainActivity, "${packageName}.fileprovider", file
+                                                    )
+                                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(contentUri, asset.mimeType.ifBlank { "*/*" })
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    startActivity(viewIntent)
+                                                }.onFailure {
+                                                    ioMessage = if (it is android.content.ActivityNotFoundException)
+                                                        "No app is installed that can open ${asset.name}."
+                                                    else "Could not open attachment: ${it.localizedMessage ?: "unknown error"}"
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(asset.name, color = Paper, fontSize = 11.sp)
+                                                Text("${asset.mimeType} · ${"%.1f".format(asset.sizeBytes / 1024.0)} KB · source: ${asset.sourcePath}",
+                                                    color = Muted, fontSize = 9.sp)
+                                                Text("Tap to open", color = Purple, fontSize = 9.sp)
+                                            }
                                         }
                                     }
                                     Text("Files are stored in this book's private attachment folder. They are not mixed into manuscript text.",
