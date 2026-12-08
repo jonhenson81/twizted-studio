@@ -3217,8 +3217,8 @@ class MainActivity : ComponentActivity() {
                                                     val notes = buildString {
                                                         if (readme.isNotBlank()) appendLine("Repository README / project notes:\\n$readme")
                                                         sourceFiles.filter { it.section == BookImportSection.UNCLASSIFIED || it.section == BookImportSection.ASSET }
-                                                            .forEach { appendLine("\\n[Source file: ${it.path}]\\n${it.content.orEmpty()}") }
-                                                        if (ideas.isNotEmpty()) ideas.forEach { appendLine("\\n[Imported idea: ${it.path}]\\n${it.content.orEmpty()}") }
+                                                            .forEach { appendLine("\n[Source file: ${it.path}]\n${it.content.orEmpty()}") }
+                                                        if (ideas.isNotEmpty()) ideas.forEach { appendLine("\n[Imported idea: ${it.path}]\n${it.content.orEmpty()}") }
                                                     }.take(50000)
                                                     val bookTitle = metadata?.optString("title")?.takeIf { !it.isNullOrBlank() }
                                                         ?: githubScan?.repository?.replace(Regex("[-_]+"), " ")?.replaceFirstChar { it.uppercase() }
@@ -3242,7 +3242,7 @@ class MainActivity : ComponentActivity() {
                                                     selectedProjectId = imported.id
                                                     selectedChapterId = imported.chapters.firstOrNull()?.id.orEmpty()
                                                     if (ideas.isNotEmpty()) {
-                                                        val importedIdeas = ideas.map { StudioMessage("user", "Imported from GitHub: ${it.path}\\n\\n${it.content.orEmpty()}") }
+                                                        val importedIdeas = ideas.map { StudioMessage("user", "Imported from GitHub: ${it.path}\n\n${it.content.orEmpty()}") }
                                                         prefs.edit().putString("studio_chat_${imported.id}", encodeStudioMessages(importedIdeas)).apply()
                                                     }
                                                     githubToken = ""
@@ -3299,7 +3299,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 ) { Text("Load preview") }
-                                TextButton(onClick = { if (!githubImportBusy) showGitHubImport = false }) { Text("Close") }
+                                TextButton(onClick = { if (!githubImportBusy) { githubToken = ""; showGitHubImport = false } }) { Text("Close") }
                             }
                         }
                     )
