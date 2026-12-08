@@ -1,0 +1,38 @@
+package com.twizted.studio
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class GitHubBookImporterTest {
+    @Test
+    fun numberedStoryBibleFoldersMapToTheirStudioSections() {
+        assertEquals(BookImportSection.CHARACTER, GitHubBookImporter.classify("06-CHARACTERS/Iris-Calder.md"))
+        assertEquals(BookImportSection.LOCATION, GitHubBookImporter.classify("07-LOCATIONS/Morrow-Court.md"))
+        assertEquals(BookImportSection.LORE, GitHubBookImporter.classify("01-COSMOLOGY/The-Cascade.md"))
+        assertEquals(BookImportSection.LORE, GitHubBookImporter.classify("02-ORIGIN-EARTH/World-Overview.md"))
+        assertEquals(BookImportSection.LORE, GitHubBookImporter.classify("08-FACTIONS-AND-INSTITUTIONS/Directorate.md"))
+    }
+
+    @Test
+    fun manuscriptChaptersAreSeparatedFromPlanningDocuments() {
+        assertEquals(
+            BookImportSection.CHAPTER,
+            GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/01-Chapters/CH001-The-Other-Morning.md")
+        )
+        assertEquals(
+            BookImportSection.IDEA,
+            GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/00-Book-One-Chapter-Outline.md")
+        )
+        assertEquals(
+            BookImportSection.IDEA,
+            GitHubBookImporter.classify("00-PROJECT/Book-One-Character-Arcs-and-Knowledge.md")
+        )
+    }
+
+    @Test
+    fun sectionReadmesStayWithTheirParentCategory() {
+        assertEquals(BookImportSection.LORE, GitHubBookImporter.classify("01-COSMOLOGY/README.md"))
+        assertEquals(BookImportSection.CHARACTER, GitHubBookImporter.classify("06-CHARACTERS/README.md"))
+        assertEquals(BookImportSection.METADATA, GitHubBookImporter.classify("README.md"))
+    }
+}
