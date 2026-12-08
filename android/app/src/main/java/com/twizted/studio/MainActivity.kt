@@ -3192,6 +3192,7 @@ class MainActivity : ComponentActivity() {
                                         Text("Content loaded: $loaded / ${githubLoadedFiles.size}", color = Starlight, fontSize = 10.sp)
                                         Button(
                                             onClick = {
+                                                coroutineScope.launch {
                                                 val sourceFiles = githubLoadedFiles.filter { !it.content.isNullOrBlank() }
                                                 val chapterFiles = sourceFiles.filter { it.section == BookImportSection.CHAPTER }
                                                     .sortedWith(compareBy<GitHubBookFile> { file ->
@@ -3256,8 +3257,42 @@ class MainActivity : ComponentActivity() {
                                                     val bookTitle = metadata?.optString("title")?.takeIf { !it.isNullOrBlank() }
                                                         ?: githubScan?.repository?.replace(Regex("[-_]+"), " ")?.replaceFirstChar { it.uppercase() }
                                                         ?: "Imported book"
+                                                    val importedAssets = withContext(Dispatchers.IO) {
+                                                        val scan = githubScan
+                                                        val token = githubToken
+                                                        val assetFiles = scan?.files?.filter { it.section == BookImportSection.ASSET }.orEmpty()
+                                                            .filter { it.sizeBytes in 1..10L * 1024L * 1024L }
+                                                        var total = 0L
+                                                        assetFiles.mapIndexedNotNull { index, file ->
+                                                            if (total >= 40L * 1024L * 1024L) return@mapIndexedNotNull null
+                                                            runCatching {
+                                                                val extension = file.name.substringAfterLast('.', "bin").lowercase()
+                                                                val safeName = file.name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._ -]"), "_").take(100)
+                                                                val relative = "imported-assets/${importedId}/${index + 1}_${safeName}"
+                                                                val destination = File(filesDir, relative)
+                                                                val size = GitHubBookImporter.downloadAsset(scan, file, token, destination)
+                                                                if (total + size > 40L * 1024L * 1024L) {
+                                                                    destination.delete()
+                                                                    null
+                                                                } else {
+                                                                    total += size
+                                                                    ProjectAsset(java.util.UUID.randomUUID().toString(), safeName, relative,
+                                                                        when (extension) {
+                                                                            "pdf" -> "application/pdf"
+                                                                            "svg" -> "image/svg+xml"
+                                                                            "png" -> "image/png"
+                                                                            "jpg", "jpeg" -> "image/jpeg"
+                                                                            "gif" -> "image/gif"
+                                                                            "webp" -> "image/webp"
+                                                                            else -> "application/octet-stream"
+                                                                        }, size, file.path)
+                                                                }
+                                                            }.getOrNull()
+                                                        }
+                                                    }
+                                                    val importedId = java.util.UUID.randomUUID().toString()
                                                     val imported = ProjectData(
-                                                        id = java.util.UUID.randomUUID().toString(),
+                                                        id = importedId,
                                                         title = bookTitle,
                                                         chapters = chapters,
                                                         characterEntries = sourceFiles.filter { it.section == BookImportSection.CHARACTER }.map(::entry),
@@ -3271,18 +3306,20 @@ class MainActivity : ComponentActivity() {
                                                         status = "Draft",
                                                         notes = notes
                                                     )
-                                                    projects = projects + imported
-                                                    selectedProjectId = imported.id
-                                                    selectedChapterId = imported.chapters.firstOrNull()?.id.orEmpty()
+                                                    val completedImport = imported.copy(assets = importedAssets)
+                                                    projects = projects + completedImport
+                                                    selectedProjectId = completedImport.id
+                                                    selectedChapterId = completedImport.chapters.firstOrNull()?.id.orEmpty()
                                                     if (ideas.isNotEmpty()) {
                                                         val importedIdeas = ideas.map { StudioMessage("user", "Imported from GitHub: ${it.path}\n\n${it.content.orEmpty()}") }
-                                                        prefs.edit().putString("studio_chat_${imported.id}", encodeStudioMessages(importedIdeas)).apply()
+                                                        prefs.edit().putString("studio_chat_${completedImport.id}", encodeStudioMessages(importedIdeas)).apply()
                                                     }
                                                     githubToken = ""
                                                     githubImportError = ""
                                                     showGitHubImport = false
                                                     activeTab = "Library"
-                                                    ioMessage = "Imported ${imported.title}: ${chapterFiles.size} manuscript chapters, ${unmatchedDrafts.size + chapterDrafts.size - unmatchedDrafts.size} draft versions, and ${imported.characterEntries.size + imported.locationEntries.size + imported.loreEntries.size + imported.researchEntries.size} Story Bible entries. Review the imported book before editing."
+                                                    ioMessage = "Imported ${completedImport.title}: ${chapterFiles.size} manuscript chapters, ${chapterDrafts.size} draft files, ${completedImport.characterEntries.size + completedImport.locationEntries.size + completedImport.loreEntries.size + completedImport.researchEntries.size} Story Bible entries, and ${completedImport.assets.size} local attachments. Review the imported book before editing."
+                                                }
                                                 }
                                             },
                                             enabled = !githubImportBusy && chapterCount > 0,
