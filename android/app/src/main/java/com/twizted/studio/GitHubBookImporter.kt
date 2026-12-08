@@ -162,13 +162,15 @@ internal object GitHubBookImporter {
                 it in setOf(
                     "lore", "worldbuilding", "world-building", "story-bible", "story_bible", "world-bible",
                     "history", "magic-system", "magic-and-abilities", "glossary", "lineages", "languages",
-                    "cosmology", "origin-earth", "peoples-and-species", "species", "factions-and-institutions",
-                    "artifacts-and-relics", "artifacts", "appendices"
+                    "cosmology", "origin-earth", "other-earths", "peoples-and-species", "species",
+                    "factions-and-institutions", "artifacts-and-relics", "artifacts", "appendices",
+                    "reference-atlas", "reference_atlas"
                 )
             } -> BookImportSection.LORE
+            folders.any { it in setOf("continuity", "chapter-summaries", "chapter-summaries-and-notes") } -> BookImportSection.IDEA
+            folders.any { it in setOf("revision-history", "drafts", "alternate-drafts", "versions", "revisions") } -> BookImportSection.DRAFT
             folders.any { it in setOf("research", "references", "sources", "bibliography") } -> BookImportSection.RESEARCH
-            folders.any { it in setOf("ideas", "brainstorm", "brainstorming", "outlines", "plot", "planning", "project") } -> BookImportSection.IDEA
-            folders.any { it in setOf("drafts", "alternate-drafts", "versions", "revisions") } -> BookImportSection.DRAFT
+            folders.any { it in setOf("ideas", "brainstorm", "brainstorming", "outlines", "plot", "planning", "project", "development-archive") } -> BookImportSection.IDEA
             folders.any { it in setOf("assets", "images", "maps", "art", "attachments") } -> BookImportSection.ASSET
             planningDocument -> BookImportSection.IDEA
             folders.any { it in setOf("final-chapters", "final-manuscript", "manuscript-chapters") } -> BookImportSection.CHAPTER
@@ -179,9 +181,14 @@ internal object GitHubBookImporter {
             all.contains("draft") -> BookImportSection.DRAFT
             all.contains("character") -> BookImportSection.CHARACTER
             all.contains("location") || all.contains("setting") -> BookImportSection.LOCATION
-            all.contains("lore") || all.contains("world") || all.contains("glossary") || all.contains("cosmology") -> BookImportSection.LORE
+            all.contains("lore") || all.contains("world") || all.contains("glossary") || all.contains("cosmology") ||
+                all.contains("magic") || all.contains("species") || all.contains("people") || all.contains("lineage") ||
+                all.contains("culture") || all.contains("language") || all.contains("script") || all.contains("belief") ||
+                all.contains("religion") || all.contains("philosoph") || all.contains("artifact") -> BookImportSection.LORE
+            all.contains("city") || all.contains("map") || all.contains("station") || all.contains("setting") -> BookImportSection.LOCATION
             all.contains("research") || all.contains("reference") -> BookImportSection.RESEARCH
-            all.contains("outline") || all.contains("idea") || all.contains("plot") -> BookImportSection.IDEA
+            all.contains("outline") || all.contains("idea") || all.contains("plot") || all.contains("continuity") ||
+                all.contains("timeline") || all.contains("tracker") || all.contains("audit") || all.contains("architecture") -> BookImportSection.IDEA
             else -> BookImportSection.UNCLASSIFIED
         }
     }
