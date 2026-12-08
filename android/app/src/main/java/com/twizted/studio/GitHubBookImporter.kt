@@ -29,7 +29,7 @@ internal data class GitHubBookScan(
 
 internal object GitHubBookImporter {
     private const val API = "https://api.github.com"
-    private const val MAX_FILES = 50
+    private const val MAX_FILES = 250
     private const val MAX_FILE_BYTES = 2 * 1024 * 1024L
     private const val MAX_TOTAL_BYTES = 12 * 1024 * 1024L
     private val textExtensions = setOf("md", "markdown", "txt", "json", "yaml", "yml", "csv", "xml", "html", "htm", "rtf")
@@ -53,7 +53,12 @@ internal object GitHubBookImporter {
         val tree = treeJson.optJSONArray("tree") ?: error("GitHub returned no repository file list.")
         val truncated = treeJson.optBoolean("truncated")
         val candidates = mutableListOf<GitHubBookFile>()
-        for (index in 0 until minOf(tree.length(), MAX_FILES)) {
+        var capped = false
+        for (index in 0 until tree.length()) {
+            if (candidates.size >= MAX_FILES) {
+                capped = true
+                break
+            }
             val item = tree.optJSONObject(index) ?: continue
             if (item.optString("type") != "blob") continue
             val path = item.optString("path")
@@ -72,7 +77,7 @@ internal object GitHubBookImporter {
             }
             candidates += GitHubBookFile(path, path.substringAfterLast('/'), classify(path), size)
         }
-        return GitHubBookScan(owner, repository, branch, candidates, truncated || tree.length() > MAX_FILES)
+        return GitHubBookScan(owner, repository, branch, candidates, truncated || capped)
     }
 
     fun loadTextFiles(scan: GitHubBookScan, token: String): List<GitHubBookFile> {
