@@ -153,7 +153,7 @@ internal object GitHubBookImporter {
         ).containsMatchIn(stem)
 
         return when {
-            file in setOf("readme.md", "book.json", "metadata.json", "manifest.json") -> BookImportSection.METADATA
+            file in setOf("book.json", "metadata.json", "manifest.json") || (file == "readme.md" && folders.isEmpty()) -> BookImportSection.METADATA
             folders.any { it in setOf("characters", "cast", "character-profiles", "character_profiles") } -> BookImportSection.CHARACTER
             folders.any { it in setOf("locations", "location", "settings", "places", "world-locations", "hollow-station") } -> BookImportSection.LOCATION
             folders.any {
