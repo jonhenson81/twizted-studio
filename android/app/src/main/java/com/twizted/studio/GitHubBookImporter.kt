@@ -141,9 +141,9 @@ internal object GitHubBookImporter {
     }
 
     internal fun classify(path: String): BookImportSection {
-        val normalized = path.lowercase().replace('\\\\', '/')
+        val normalized = path.lowercase().replace('\\', '/')
         val parts = normalized.split('/').filter { it.isNotBlank() }
-        val folders = parts.dropLast(1).map { it.replace(Regex("^\\\\d+[-_. ]*"), "") }
+        val folders = parts.dropLast(1).map { it.replace(Regex("^\\d+[-_. ]*"), "") }
         val file = parts.lastOrNull().orEmpty()
         val stem = file.substringBeforeLast('.')
         val all = (folders + stem).joinToString(" ")
