@@ -3308,7 +3308,7 @@ class MainActivity : ComponentActivity() {
                                                     fun entry(file: GitHubBookFile) = BibleEntry(
                                                         java.util.UUID.randomUUID().toString(),
                                                         file.name.substringBeforeLast('.').replace(Regex("[_\\-]+"), " ").trim().ifBlank { file.name },
-                                                        file.content.orEmpty()
+                                                        "Source: ${file.path}\n\n${file.content.orEmpty()}"
                                                     )
                                                     val chapterDrafts = sourceFiles.filter { it.section == BookImportSection.DRAFT }
                                                     val chapters = chapterFiles.map { file ->
@@ -3346,6 +3346,11 @@ class MainActivity : ComponentActivity() {
                                                         sourceFiles.filter { it.section == BookImportSection.UNCLASSIFIED || it.section == BookImportSection.ASSET }
                                                             .forEach { appendLine("\n[Source file: ${it.path}]\n${it.content.orEmpty()}") }
                                                         if (ideas.isNotEmpty()) ideas.forEach { appendLine("\n[Imported idea: ${it.path}]\n${it.content.orEmpty()}") }
+                                                        if (unmatchedDrafts.isNotEmpty()) unmatchedDrafts.forEach {
+                                                            appendLine("\n[Unmatched draft preserved from ${it.path}]\n${it.content.orEmpty()}")
+                                                        }
+                                                        appendLine("\n[GitHub import source manifest]")
+                                                        sourceFiles.forEach { appendLine("${it.section}: ${it.path}") }
                                                     }.take(50000)
                                                     val bookTitle = metadata?.optString("title")?.takeIf { !it.isNullOrBlank() }
                                                         ?: githubScan?.repository?.replace(Regex("[-_]+"), " ")?.replaceFirstChar { it.uppercase() }
