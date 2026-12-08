@@ -143,7 +143,8 @@ internal object GitHubBookImporter {
     internal fun classify(path: String): BookImportSection {
         val normalized = path.lowercase().replace('\\', '/')
         val parts = normalized.split('/').filter { it.isNotBlank() }
-        val folders = parts.dropLast(1).map { it.replace(Regex("^\\d+[-_. ]*"), "") }
+        val rawFolders = parts.dropLast(1)
+        val folders = rawFolders.map { it.replace(Regex("^\\d+[-_. ]*"), "") }
         val file = parts.lastOrNull().orEmpty()
         val stem = file.substringBeforeLast('.')
         val all = (folders + stem).joinToString(" ")
@@ -169,6 +170,8 @@ internal object GitHubBookImporter {
             folders.any { it in setOf("drafts", "alternate-drafts", "versions", "revisions") } -> BookImportSection.DRAFT
             folders.any { it in setOf("assets", "images", "maps", "art", "attachments") } -> BookImportSection.ASSET
             planningDocument -> BookImportSection.IDEA
+            folders.any { it in setOf("final-chapters", "final-manuscript", "manuscript-chapters") } -> BookImportSection.CHAPTER
+            rawFolders.any { it.matches(Regex("01[-_. ]*chapters")) } && folders.any { it == "manuscript" } -> BookImportSection.IDEA
             folders.any { it in setOf("chapters", "episodes") } -> BookImportSection.CHAPTER
             Regex("(?i)^(chapter|ch|prologue|epilogue)[ _.-]*[0-9ivx]*").containsMatchIn(stem) ||
                 Regex("^[0-9]{1,3}[ _.-]+").containsMatchIn(stem) -> BookImportSection.CHAPTER
