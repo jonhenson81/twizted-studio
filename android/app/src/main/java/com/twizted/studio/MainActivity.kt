@@ -89,6 +89,7 @@ private val AccentGlow = Color(0xFF8B63D9)
 private data class ChapterRevision(val id: String, val createdAt: Long, val edited: Boolean, val content: String)
 private data class ChapterData(val id: String, val title: String, val body: String = "", val editedBody: String = "", val revisions: List<ChapterRevision> = emptyList(), val targetWordCount: Int = 0, val pov: String = "", val writingStyle: String = "", val tone: String = "", val tense: String = "", val pacing: String = "", val instructions: String = "")
 private data class BibleEntry(val id: String, val title: String, val details: String)
+private data class ProjectAsset(val id: String, val name: String, val relativePath: String, val mimeType: String, val sizeBytes: Long, val sourcePath: String)
 private data class GlobalCharacter(val id: String, val title: String, val details: String, val createdAt: Long = System.currentTimeMillis())
 private data class LocalModelCandidate(val uri: Uri, val name: String, val sizeBytes: Long, val modifiedAt: Long)
 private fun scanLocalGgufModels(context: android.content.Context, treeUri: Uri): List<LocalModelCandidate> {
@@ -291,7 +292,8 @@ private data class ProjectData(
     val narrativeVoice: String = "",
     val descriptionLevel: String = "",
     val dialogueStyle: String = "",
-    val automationInstructions: String = ""
+    val automationInstructions: String = "",
+    val assets: List<ProjectAsset> = emptyList()
 )
 
 private fun validateProjectBackup(raw: String) {
@@ -402,7 +404,12 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
             p.optString("dedication"), p.optString("copyright"), p.optString("acknowledgements"),
             p.optInt("targetChapterCount"), p.optInt("targetWordCount"), p.optString("writingStyle"), p.optString("tone"),
             p.optString("pov"), p.optString("tense"), p.optString("pacing"), p.optString("narrativeVoice"),
-            p.optString("descriptionLevel"), p.optString("dialogueStyle"), p.optString("automationInstructions"))
+            p.optString("descriptionLevel"), p.optString("dialogueStyle"), p.optString("automationInstructions"),
+            (0 until (p.optJSONArray("assets")?.length() ?: 0)).map { index ->
+                val asset = p.getJSONArray("assets").getJSONObject(index)
+                ProjectAsset(asset.optString("id"), asset.optString("name"), asset.optString("relativePath"),
+                    asset.optString("mimeType"), asset.optLong("sizeBytes"), asset.optString("sourcePath"))
+            })
     }
 }
 
@@ -424,7 +431,12 @@ private fun encodeProjects(projects: List<ProjectData>): String {
             entries.forEach { entry -> result.put(JSONObject().put("id", entry.id).put("title", entry.title).put("details", entry.details)) }
             return result
         }
-        array.put(JSONObject().put("id", p.id).put("title", p.title).put("chapters", chapters)
+        val assets = JSONArray()
+        p.assets.forEach { asset ->
+            assets.put(JSONObject().put("id", asset.id).put("name", asset.name).put("relativePath", asset.relativePath)
+                .put("mimeType", asset.mimeType).put("sizeBytes", asset.sizeBytes).put("sourcePath", asset.sourcePath))
+        }
+        array.put(JSONObject().put("id", p.id).put("title", p.title).put("chapters", chapters).put("assets", assets)
             .put("characters", p.characters).put("locations", p.locations).put("lore", p.lore)
             .put("characterEntries", entriesJson(p.characterEntries))
             .put("locationEntries", entriesJson(p.locationEntries))
