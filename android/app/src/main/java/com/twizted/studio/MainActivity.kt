@@ -3275,14 +3275,14 @@ class MainActivity : ComponentActivity() {
                                         if (files.isNotEmpty()) {
                                             Text("${section.name.replace('_', ' ')} · ${files.size}", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                             files.take(8).forEach { file ->
-                                                Text("• ${file.path}${if (file.content == null) " · not loaded (size limit or unsupported encoding)" else ""}", color = Muted, fontSize = 9.sp)
+                                                Text("• ${file.path}${if (file.section == BookImportSection.ASSET) " · attachment copied during import" else if (file.content == null) " · not loaded (size limit or unsupported encoding)" else ""}", color = Muted, fontSize = 9.sp)
                                             }
                                             if (files.size > 8) Text("…and ${files.size - 8} more", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     val assetCount = scan.files.count { it.section == BookImportSection.ASSET }
                                     if (assetCount > 0) {
-                                        Text("$assetCount image/PDF asset files detected. Binary asset copying is not enabled in this first importer pass; these files will remain in GitHub and won't be silently discarded.", color = Color(0xFFE8C98A), fontSize = 9.sp)
+                                        Text("$assetCount image/PDF asset files detected. Supported attachments are copied into this book during import (up to 10 MB per file and 40 MB total); larger or failed downloads are skipped and reported in the import notes.", color = Color(0xFFE8C98A), fontSize = 9.sp)
                                     }
                                     if (githubLoadedFiles.isNotEmpty()) {
                                         val loaded = githubLoadedFiles.count { it.content != null }
