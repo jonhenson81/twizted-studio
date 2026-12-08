@@ -140,27 +140,42 @@ internal object GitHubBookImporter {
         }
     }
 
-    private fun classify(path: String): BookImportSection {
-        val normalized = path.lowercase().replace('\\', '/')
-        val parts = normalized.split('/')
+    internal fun classify(path: String): BookImportSection {
+        val normalized = path.lowercase().replace('\\\\', '/')
+        val parts = normalized.split('/').filter { it.isNotBlank() }
+        val folders = parts.dropLast(1).map { it.replace(Regex("^\\\\d+[-_. ]*"), "") }
         val file = parts.lastOrNull().orEmpty()
         val stem = file.substringBeforeLast('.')
-        val all = parts.joinToString(" ")
+        val all = (folders + stem).joinToString(" ")
+        val planningDocument = Regex(
+            "(outline|overview|beat[-_ ]?sheet|scene[-_ ]?plan|chapter[-_ ]?boundary|architecture|crosswalk|preparation|work[-_ ]?package|chronology|fact[-_ ]?sheet|writing[-_ ]?rules|tone|calendar)",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(stem)
+
         return when {
-            parts.any { it in setOf("characters", "cast", "character-profiles", "character_profiles") } -> BookImportSection.CHARACTER
-            parts.any { it in setOf("locations", "settings", "places", "world-locations") } -> BookImportSection.LOCATION
-            parts.any { it in setOf("lore", "worldbuilding", "world-building", "story-bible", "story_bible", "world-bible", "history", "magic-system", "glossary", "lineages", "languages") } -> BookImportSection.LORE
-            parts.any { it in setOf("research", "references", "sources", "bibliography") } -> BookImportSection.RESEARCH
-            parts.any { it in setOf("ideas", "brainstorm", "brainstorming", "outlines", "plot", "planning") } -> BookImportSection.IDEA
-            parts.any { it in setOf("drafts", "alternate-drafts", "versions", "revisions") } -> BookImportSection.DRAFT
-            parts.any { it in setOf("assets", "images", "maps", "art", "attachments") } -> BookImportSection.ASSET
             file in setOf("readme.md", "book.json", "metadata.json", "manifest.json") -> BookImportSection.METADATA
-            parts.any { it in setOf("chapters", "manuscript", "book", "episodes") } ||
-                (Regex("(?i)^(chapter|ch|prologue|epilogue)[ _.-]*[0-9ivx]*").containsMatchIn(stem) || Regex("^[0-9]{1,3}[ _.-]+").containsMatchIn(stem)) -> BookImportSection.CHAPTER
+            folders.any { it in setOf("characters", "cast", "character-profiles", "character_profiles") } -> BookImportSection.CHARACTER
+            folders.any { it in setOf("locations", "location", "settings", "places", "world-locations", "hollow-station") } -> BookImportSection.LOCATION
+            folders.any {
+                it in setOf(
+                    "lore", "worldbuilding", "world-building", "story-bible", "story_bible", "world-bible",
+                    "history", "magic-system", "magic-and-abilities", "glossary", "lineages", "languages",
+                    "cosmology", "origin-earth", "peoples-and-species", "species", "factions-and-institutions",
+                    "artifacts-and-relics", "artifacts", "appendices"
+                )
+            } -> BookImportSection.LORE
+            folders.any { it in setOf("research", "references", "sources", "bibliography") } -> BookImportSection.RESEARCH
+            folders.any { it in setOf("ideas", "brainstorm", "brainstorming", "outlines", "plot", "planning", "project") } -> BookImportSection.IDEA
+            folders.any { it in setOf("drafts", "alternate-drafts", "versions", "revisions") } -> BookImportSection.DRAFT
+            folders.any { it in setOf("assets", "images", "maps", "art", "attachments") } -> BookImportSection.ASSET
+            planningDocument -> BookImportSection.IDEA
+            folders.any { it in setOf("chapters", "episodes") } -> BookImportSection.CHAPTER
+            Regex("(?i)^(chapter|ch|prologue|epilogue)[ _.-]*[0-9ivx]*").containsMatchIn(stem) ||
+                Regex("^[0-9]{1,3}[ _.-]+").containsMatchIn(stem) -> BookImportSection.CHAPTER
             all.contains("draft") -> BookImportSection.DRAFT
             all.contains("character") -> BookImportSection.CHARACTER
             all.contains("location") || all.contains("setting") -> BookImportSection.LOCATION
-            all.contains("lore") || all.contains("world") || all.contains("glossary") -> BookImportSection.LORE
+            all.contains("lore") || all.contains("world") || all.contains("glossary") || all.contains("cosmology") -> BookImportSection.LORE
             all.contains("research") || all.contains("reference") -> BookImportSection.RESEARCH
             all.contains("outline") || all.contains("idea") || all.contains("plot") -> BookImportSection.IDEA
             else -> BookImportSection.UNCLASSIFIED
