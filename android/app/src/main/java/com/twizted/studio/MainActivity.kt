@@ -3098,6 +3098,27 @@ class MainActivity : ComponentActivity() {
                         confirmButton = {
                             TextButton(onClick = {
                                 runCatching {
+                                    if (!backup.isLegacy && backup.assetContents.isNotEmpty()) {
+                                        val assetRoot = File(filesDir, "imported-assets").canonicalFile
+                                        backup.projects.forEach { project ->
+                                            project.assets.forEach { asset ->
+                                                val expectedPrefix = "imported-assets/${project.id}/"
+                                                require(asset.relativePath.startsWith(expectedPrefix) && !asset.relativePath.contains("..")) {
+                                                    "Attachment path for ${asset.name} is invalid."
+                                                }
+                                                val destination = File(filesDir, asset.relativePath).canonicalFile
+                                                require(destination.path.startsWith(assetRoot.path + File.separator)) { "Attachment destination is outside private book storage." }
+                                                val encoded = backup.assetContents["${project.id}/${asset.relativePath}"]
+                                                    ?: error("Backup is missing attachment data for ${asset.name}.")
+                                                val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                                                require(bytes.size.toLong() == asset.sizeBytes) { "Attachment size check failed for ${asset.name}." }
+                                                check(destination.parentFile?.let { it.mkdirs() || it.isDirectory } == true) { "Could not create attachment folder." }
+                                                val temporary = File(destination.parentFile, destination.name + ".restore")
+                                                temporary.writeBytes(bytes)
+                                                check(temporary.renameTo(destination)) { "Could not finalize attachment ${asset.name}." }
+                                            }
+                                        }
+                                    }
                                     val editor = prefs.edit()
                                         .putString("projects_json", encodeProjects(backup.projects))
                                     if (!backup.isLegacy) {
