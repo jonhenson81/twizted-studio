@@ -450,16 +450,20 @@ class MainActivity : ComponentActivity() {
     private var incomingSharedModelUri by mutableStateOf<Uri?>(null)
 
     private fun extractSharedModelUri(source: android.content.Intent?): Uri? {
-        if (source?.action != android.content.Intent.ACTION_SEND) return null
+        if (source == null) return null
+        if (source.action != android.content.Intent.ACTION_SEND &&
+            source.action != android.content.Intent.ACTION_VIEW) return null
         @Suppress("DEPRECATION")
         val streamUri = if (android.os.Build.VERSION.SDK_INT >= 33) {
             source.getParcelableExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)
         } else {
             source.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)
         }
-        return streamUri ?: source.clipData
-            ?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)?.uri
+        // Accept all standard Android handoff locations. Some OEM/share
+        // implementations preserve data/ClipData but drop EXTRA_STREAM.
+        return streamUri
+            ?: source.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            ?: source.data
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -947,7 +951,21 @@ class MainActivity : ComponentActivity() {
                             aiResult = ""
                             ioMessage = "Local model ready. It will load when you generate your first response."
                             modelScanMessage = "Selected model copied into Twizted's private model storage."
-                        }.onFailure { ioMessage = "Model import failed: ${it.localizedMessage ?: "unknown error"}" }
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "Model imported: ${File(path).name}",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }.onFailure {
+                            val reason = it.localizedMessage ?: it.javaClass.simpleName
+                            ioMessage = "Model import failed: $reason"
+                            modelScanMessage = "Import failed: $reason"
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "Model import failed: $reason",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
                         aiBusy = false
                     }
                 }
