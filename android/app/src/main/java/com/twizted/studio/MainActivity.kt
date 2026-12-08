@@ -447,8 +447,30 @@ class MainActivity : ComponentActivity() {
     external fun nativeGenerate(modelPath: String, prompt: String, maxTokens: Int, threads: Int): String
     external fun nativeReleaseModel()
 
+    private var incomingSharedModelUri by mutableStateOf<Uri?>(null)
+
+    private fun extractSharedModelUri(source: android.content.Intent?): Uri? {
+        if (source?.action != android.content.Intent.ACTION_SEND) return null
+        @Suppress("DEPRECATION")
+        val streamUri = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            source.getParcelableExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            source.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)
+        }
+        return streamUri ?: source.clipData
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.uri
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingSharedModelUri = extractSharedModelUri(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        incomingSharedModelUri = extractSharedModelUri(intent)
         val prefs = getSharedPreferences("twizted_writer_local", MODE_PRIVATE)
         val engineVer = runCatching { nativeEngineVersion() }.getOrDefault("Native engine unavailable")
         setContent {
@@ -928,6 +950,11 @@ class MainActivity : ComponentActivity() {
                         }.onFailure { ioMessage = "Model import failed: ${it.localizedMessage ?: "unknown error"}" }
                         aiBusy = false
                     }
+                }
+                LaunchedEffect(incomingSharedModelUri) {
+                    val sharedUri = incomingSharedModelUri ?: return@LaunchedEffect
+                    incomingSharedModelUri = null
+                    importModelUri(sharedUri, null)
                 }
                 val modelImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) importModelUri(uri, null)
