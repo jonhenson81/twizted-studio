@@ -3330,16 +3330,11 @@ class MainActivity : ComponentActivity() {
                                                     }.toMutableList()
                                                     val unmatchedDrafts = chapterDrafts.filter { draft ->
                                                         chapters.none { chapter ->
-                                                            draft.name.substringBeforeLast('.').contains(chapter.title, ignoreCase = true) ||
-                                                                chapter.title.contains(draft.name.substringBeforeLast('.'), ignoreCase = true)
+                                                            val draftStem = draft.name.substringBeforeLast('.').replace(Regex("[^a-z0-9]"), "").lowercase()
+                                                            val chapterStem = chapter.title.replace(Regex("[^a-z0-9]"), "").lowercase()
+                                                            draftStem.isNotBlank() && chapterStem.isNotBlank() &&
+                                                                (draftStem.contains(chapterStem) || chapterStem.contains(draftStem))
                                                         }
-                                                    }
-                                                    unmatchedDrafts.forEach { draft ->
-                                                        chapters += ChapterData(
-                                                            id = java.util.UUID.randomUUID().toString(),
-                                                            title = "Draft — ${draft.name.substringBeforeLast('.')}",
-                                                            revisions = listOf(ChapterRevision(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), true, draft.content.orEmpty()))
-                                                        )
                                                     }
                                                     val metadata = sourceFiles.firstOrNull {
                                                         it.section == BookImportSection.METADATA && it.name.endsWith(".json", true)
