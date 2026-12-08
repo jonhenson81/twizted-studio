@@ -29,7 +29,7 @@ internal data class GitHubBookScan(
 
 internal object GitHubBookImporter {
     private const val API = "https://api.github.com"
-    private const val MAX_FILES = 500
+    private const val MAX_FILES = 50
     private const val MAX_FILE_BYTES = 2 * 1024 * 1024L
     private const val MAX_TOTAL_BYTES = 12 * 1024 * 1024L
     private val textExtensions = setOf("md", "markdown", "txt", "json", "yaml", "yml", "csv", "xml", "html", "htm", "rtf")
@@ -44,7 +44,7 @@ internal object GitHubBookImporter {
     fun scan(repositoryUrl: String, branchInput: String, token: String): GitHubBookScan {
         val (owner, repository) = parseRepositoryUrl(repositoryUrl)
         val branch = branchInput.trim().ifBlank { "main" }
-        val encodedBranch = URLEncoder.encode(branch, "UTF-8")
+        val encodedBranch = URLEncoder.encode(branch, "UTF-8").replace("+", "%20")
         val treeJson = requestJson("$API/repos/$owner/$repository/git/trees/$encodedBranch?recursive=1", token)
         val tree = treeJson.optJSONArray("tree") ?: error("GitHub returned no repository file list.")
         val truncated = treeJson.optBoolean("truncated")
