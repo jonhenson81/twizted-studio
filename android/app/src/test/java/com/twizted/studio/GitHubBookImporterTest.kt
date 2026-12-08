@@ -25,6 +25,10 @@ class GitHubBookImporterTest {
         )
         assertEquals(
             BookImportSection.IDEA,
+            GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/02-Final-Chapters/README.md")
+        )
+        assertEquals(
+            BookImportSection.IDEA,
             GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/00-Book-One-Chapter-Outline.md")
         )
         assertEquals(
