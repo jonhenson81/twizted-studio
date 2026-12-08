@@ -43,4 +43,28 @@ class GitHubBookImporterTest {
         assertEquals(BookImportSection.CHARACTER, GitHubBookImporter.classify("06-CHARACTERS/README.md"))
         assertEquals(BookImportSection.METADATA, GitHubBookImporter.classify("README.md"))
     }
+
+    @Test
+    fun unclaimedStoryBibleReferenceAndContinuitySectionsArePreserved() {
+        assertEquals(
+            BookImportSection.LORE,
+            GitHubBookImporter.classify("03-PEOPLES-AND-SPECIES/README.md")
+        )
+        assertEquals(
+            BookImportSection.LORE,
+            GitHubBookImporter.classify("05-MAGIC-AND-ABILITIES/README.md")
+        )
+        assertEquals(
+            BookImportSection.LOCATION,
+            GitHubBookImporter.classify("12-REFERENCE-ATLAS/Origin-Earth-Map-Notes.md")
+        )
+        assertEquals(
+            BookImportSection.IDEA,
+            GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/05-Continuity/Timeline-and-Dates.md")
+        )
+        assertEquals(
+            BookImportSection.DRAFT,
+            GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/06-Revision-History/Revision-Log.md")
+        )
+    }
 }
