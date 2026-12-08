@@ -3350,7 +3350,10 @@ class MainActivity : ComponentActivity() {
                                                             appendLine("\n[Unmatched draft preserved from ${it.path}]\n${it.content.orEmpty()}")
                                                         }
                                                         appendLine("\n[GitHub import source manifest]")
-                                                        sourceFiles.forEach { appendLine("${it.section}: ${it.path}") }
+                                                        githubScan?.files.orEmpty().forEach { appendLine("${it.section}: ${it.path}") }
+                                                        if (githubScan?.truncated == true) {
+                                                            appendLine("\n[Import warning: GitHub truncated or capped the repository listing. Review the source repository for files that were not included in this scan.]")
+                                                        }
                                                     }.take(50000)
                                                     val bookOverview = sourceFiles.firstOrNull { it.name.equals("Book-One-Overview.md", true) }?.content.orEmpty()
                                                     val seriesOverview = sourceFiles.firstOrNull { it.name.equals("Series-Overview.md", true) }?.content.orEmpty()
