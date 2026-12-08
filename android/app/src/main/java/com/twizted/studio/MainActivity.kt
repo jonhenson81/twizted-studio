@@ -3352,7 +3352,14 @@ class MainActivity : ComponentActivity() {
                                                         appendLine("\n[GitHub import source manifest]")
                                                         sourceFiles.forEach { appendLine("${it.section}: ${it.path}") }
                                                     }.take(50000)
+                                                    val bookOverview = sourceFiles.firstOrNull { it.name.equals("Book-One-Overview.md", true) }?.content.orEmpty()
+                                                    val seriesOverview = sourceFiles.firstOrNull { it.name.equals("Series-Overview.md", true) }?.content.orEmpty()
+                                                    val overviewBookTitle = Regex("(?m)^#\\s*Book\\s+One\\s*[—:-]\\s*(.+)$")
+                                                        .find(bookOverview)?.groupValues?.get(1)?.trim()
+                                                    val overviewSeriesTitle = Regex("(?im)^\\*\\*Series:\\*\\*\\s*\\*?(.+?)\\*?\\s*$")
+                                                        .find(seriesOverview)?.groupValues?.get(1)?.trim()?.trim('*')?.trim()
                                                     val bookTitle = metadata?.optString("title")?.takeIf { !it.isNullOrBlank() }
+                                                        ?: overviewBookTitle?.takeIf { it.isNotBlank() }
                                                         ?: githubScan?.repository?.replace(Regex("[-_]+"), " ")?.replaceFirstChar { it.uppercase() }
                                                         ?: "Imported book"
                                                     val importedId = java.util.UUID.randomUUID().toString()
@@ -3398,7 +3405,7 @@ class MainActivity : ComponentActivity() {
                                                         loreEntries = sourceFiles.filter { it.section == BookImportSection.LORE }.map(::entry),
                                                         researchEntries = sourceFiles.filter { it.section == BookImportSection.RESEARCH }.map(::entry),
                                                         author = metadata?.optString("author").orEmpty(),
-                                                        series = metadata?.optString("series").orEmpty(),
+                                                        series = metadata?.optString("series").orEmpty().ifBlank { overviewSeriesTitle.orEmpty() },
                                                         genre = metadata?.optString("genre").orEmpty(),
                                                         synopsis = metadata?.optString("synopsis").orEmpty(),
                                                         status = "Draft",
