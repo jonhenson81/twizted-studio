@@ -1,0 +1,138 @@
+package com.twizted.studio
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Base64
+
+internal enum class BookImportSection {
+    CHAPTER, DRAFT, CHARACTER, LOCATION, LORE, RESEARCH, IDEA, METADATA, ASSET, UNCLASSIFIED
+}
+
+internal data class GitHubBookFile(
+    val path: String,
+    val name: String,
+    val section: BookImportSection,
+    val sizeBytes: Long,
+    val content: String? = null
+)
+
+internal data class GitHubBookScan(
+    val owner: String,
+    val repository: String,
+    val branch: String,
+    val files: List<GitHubBookFile>,
+    val truncated: Boolean
+)
+
+internal object GitHubBookImporter {
+    private const val API = "https://api.github.com"
+    private const val MAX_FILES = 500
+    private const val MAX_FILE_BYTES = 2 * 1024 * 1024L
+    private const val MAX_TOTAL_BYTES = 12 * 1024 * 1024L
+    private val textExtensions = setOf("md", "markdown", "txt", "json", "yaml", "yml", "csv", "xml", "html", "htm", "rtf")
+
+    fun parseRepositoryUrl(input: String): Pair<String, String> {
+        val normalized = input.trim().removeSuffix(".git").trimEnd('/')
+        val match = Regex("^(?:https?://)?(?:www\\.)?github\\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:/.*)?$", RegexOption.IGNORE_CASE)
+            .matchEntire(normalized) ?: error("Enter a GitHub repository URL like https://github.com/owner/repository.")
+        return match.groupValues[1] to match.groupValues[2]
+    }
+
+    fun scan(repositoryUrl: String, branchInput: String, token: String): GitHubBookScan {
+        val (owner, repository) = parseRepositoryUrl(repositoryUrl)
+        val branch = branchInput.trim().ifBlank { "main" }
+        val encodedBranch = URLEncoder.encode(branch, "UTF-8")
+        val treeJson = requestJson("$API/repos/$owner/$repository/git/trees/$encodedBranch?recursive=1", token)
+        val tree = treeJson.optJSONArray("tree") ?: error("GitHub returned no repository file list.")
+        val truncated = treeJson.optBoolean("truncated")
+        val candidates = mutableListOf<GitHubBookFile>()
+        for (index in 0 until minOf(tree.length(), MAX_FILES)) {
+            val item = tree.optJSONObject(index) ?: continue
+            if (item.optString("type") != "blob") continue
+            val path = item.optString("path")
+            val size = item.optLong("size", 0L)
+            if (path.isBlank() || size < 0L) continue
+            val extension = path.substringAfterLast('.', "").lowercase()
+            if (extension !in textExtensions) continue
+            if (size > MAX_FILE_BYTES) {
+                candidates += GitHubBookFile(path, path.substringAfterLast('/'), BookImportSection.UNCLASSIFIED, size)
+                continue
+            }
+            candidates += GitHubBookFile(path, path.substringAfterLast('/'), classify(path), size)
+        }
+        return GitHubBookScan(owner, repository, branch, candidates, truncated || tree.length() > MAX_FILES)
+    }
+
+    fun loadTextFiles(scan: GitHubBookScan, token: String): List<GitHubBookFile> {
+        var totalBytes = 0L
+        return scan.files.map { file ->
+            if (file.section == BookImportSection.UNCLASSIFIED && file.sizeBytes > MAX_FILE_BYTES) return@map file
+            if (file.sizeBytes > MAX_FILE_BYTES || totalBytes + file.sizeBytes > MAX_TOTAL_BYTES) return@map file
+            val encodedPath = file.path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+            val json = requestJson("$API/repos/${scan.owner}/${scan.repository}/contents/$encodedPath?ref=${URLEncoder.encode(scan.branch, "UTF-8")}", token)
+            if (json.optString("encoding") != "base64") return@map file
+            val raw = json.optString("content").replace("\\n", "")
+            val bytes = runCatching { Base64.getDecoder().decode(raw) }.getOrNull() ?: return@map file
+            if (bytes.size > MAX_FILE_BYTES || totalBytes + bytes.size > MAX_TOTAL_BYTES) return@map file
+            totalBytes += bytes.size
+            file.copy(content = bytes.toString(Charsets.UTF_8))
+        }
+    }
+
+    private fun classify(path: String): BookImportSection {
+        val normalized = path.lowercase().replace('\\', '/')
+        val parts = normalized.split('/')
+        val file = parts.lastOrNull().orEmpty()
+        val stem = file.substringBeforeLast('.')
+        val all = parts.joinToString(" ")
+        return when {
+            parts.any { it in setOf("characters", "cast", "character-profiles", "character_profiles") } -> BookImportSection.CHARACTER
+            parts.any { it in setOf("locations", "settings", "places", "world-locations") } -> BookImportSection.LOCATION
+            parts.any { it in setOf("lore", "worldbuilding", "world-building", "history", "magic-system", "glossary", "lineages", "languages") } -> BookImportSection.LORE
+            parts.any { it in setOf("research", "references", "sources", "bibliography") } -> BookImportSection.RESEARCH
+            parts.any { it in setOf("ideas", "brainstorm", "brainstorming", "outlines", "plot", "planning") } -> BookImportSection.IDEA
+            parts.any { it in setOf("drafts", "alternate-drafts", "versions", "revisions") } -> BookImportSection.DRAFT
+            parts.any { it in setOf("assets", "images", "maps", "art", "attachments") } -> BookImportSection.ASSET
+            file in setOf("readme.md", "book.json", "metadata.json", "manifest.json", "story-bible.md", "story_bible.md") -> BookImportSection.METADATA
+            parts.any { it in setOf("chapters", "manuscript", "book", "episodes") } ||
+                Regex("(?i)^(chapter|ch|prologue|epilogue)[ _.-]*[0-9ivx]*").containsMatchIn(stem) -> BookImportSection.CHAPTER
+            all.contains("draft") -> BookImportSection.DRAFT
+            all.contains("character") -> BookImportSection.CHARACTER
+            all.contains("location") || all.contains("setting") -> BookImportSection.LOCATION
+            all.contains("lore") || all.contains("world") || all.contains("glossary") -> BookImportSection.LORE
+            all.contains("research") || all.contains("reference") -> BookImportSection.RESEARCH
+            all.contains("outline") || all.contains("idea") || all.contains("plot") -> BookImportSection.IDEA
+            else -> BookImportSection.UNCLASSIFIED
+        }
+    }
+
+    private fun requestJson(address: String, token: String): JSONObject {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 20000
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        connection.setRequestProperty("User-Agent", "Twizted-Studio-Android")
+        if (token.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val message = runCatching { JSONObject(body).optString("message") }.getOrDefault("")
+                error(when (status) {
+                    401, 403 -> "GitHub access denied or rate limited. Check the repository and token permissions. $message"
+                    404 -> "Repository, branch, or file not found. For a private repository, check your access token."
+                    else -> "GitHub request failed (HTTP $status). $message"
+                })
+            }
+            return JSONObject(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
