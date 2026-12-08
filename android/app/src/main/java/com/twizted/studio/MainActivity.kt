@@ -3215,7 +3215,7 @@ class MainActivity : ComponentActivity() {
                                                     val readme = sourceFiles.firstOrNull { it.name.equals("README.md", true) }?.content.orEmpty()
                                                     val ideas = sourceFiles.filter { it.section == BookImportSection.IDEA }
                                                     val notes = buildString {
-                                                        if (readme.isNotBlank()) appendLine("Repository README / project notes:\\n$readme")
+                                                        if (readme.isNotBlank()) appendLine("Repository README / project notes:\n$readme")
                                                         sourceFiles.filter { it.section == BookImportSection.UNCLASSIFIED || it.section == BookImportSection.ASSET }
                                                             .forEach { appendLine("\n[Source file: ${it.path}]\n${it.content.orEmpty()}") }
                                                         if (ideas.isNotEmpty()) ideas.forEach { appendLine("\n[Imported idea: ${it.path}]\n${it.content.orEmpty()}") }
