@@ -74,7 +74,7 @@ internal object GitHubBookImporter {
             val encodedPath = file.path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
             val json = requestJson("$API/repos/${scan.owner}/${scan.repository}/contents/$encodedPath?ref=${URLEncoder.encode(scan.branch, "UTF-8")}", token)
             if (json.optString("encoding") != "base64") return@map file
-            val raw = json.optString("content").replace("\\n", "")
+            val raw = json.optString("content").replace("\n", "").replace("\r", "")
             val bytes = runCatching { Base64.getDecoder().decode(raw) }.getOrNull() ?: return@map file
             if (bytes.size > MAX_FILE_BYTES || totalBytes + bytes.size > MAX_TOTAL_BYTES) return@map file
             totalBytes += bytes.size
