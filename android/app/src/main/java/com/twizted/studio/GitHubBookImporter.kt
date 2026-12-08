@@ -42,9 +42,12 @@ internal object GitHubBookImporter {
         return match.groupValues[1] to match.groupValues[2]
     }
 
-    fun scan(repositoryUrl: String, branchInput: String, token: String): GitHubBookScan {
+    fun scan(repositoryUrl: String, branchInput: String, token: String, folderInput: String = ""): GitHubBookScan {
         val (owner, repository) = parseRepositoryUrl(repositoryUrl)
-        val branch = branchInput.trim().ifBlank { "main" }
+        val branch = branchInput.trim().ifBlank {
+            requestJson("$API/repos/$owner/$repository", token).optString("default_branch").ifBlank { "main" }
+        }
+        val folder = folderInput.trim().trim('/').replace('\\', '/')
         val encodedBranch = URLEncoder.encode(branch, "UTF-8").replace("+", "%20")
         val treeJson = requestJson("$API/repos/$owner/$repository/git/trees/$encodedBranch?recursive=1", token)
         val tree = treeJson.optJSONArray("tree") ?: error("GitHub returned no repository file list.")
@@ -54,6 +57,7 @@ internal object GitHubBookImporter {
             val item = tree.optJSONObject(index) ?: continue
             if (item.optString("type") != "blob") continue
             val path = item.optString("path")
+            if (folder.isNotBlank() && path != folder && !path.startsWith("$folder/")) continue
             val size = item.optLong("size", 0L)
             if (path.isBlank() || size < 0L) continue
             val extension = path.substringAfterLast('.', "").lowercase()
