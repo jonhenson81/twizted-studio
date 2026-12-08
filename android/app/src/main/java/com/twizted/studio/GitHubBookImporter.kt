@@ -2,7 +2,7 @@ package com.twizted.studio
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
+import java.io.File\nimport java.io.FileOutputStream\nimport java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Base64
@@ -94,6 +94,47 @@ internal object GitHubBookImporter {
             if (bytes.size > MAX_FILE_BYTES || totalBytes + bytes.size > MAX_TOTAL_BYTES) return@map file
             totalBytes += bytes.size
             file.copy(content = bytes.toString(Charsets.UTF_8))
+        }
+    }
+
+    fun downloadAsset(scan: GitHubBookScan, file: GitHubBookFile, token: String, destination: File): Long {
+        require(file.section == BookImportSection.ASSET) { "Only detected asset files can be downloaded here." }
+        require(file.sizeBytes in 1..10L * 1024L * 1024L) { "Asset exceeds the 10 MB per-file import limit." }
+        destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("Could not create the book attachment folder.") }
+        val branch = scan.branch.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val path = file.path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val connection = URL("https://raw.githubusercontent.com/${scan.owner}/${scan.repository}/$branch/$path").openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 30000
+        connection.setRequestProperty("User-Agent", "Twizted-Studio-Android")
+        if (token.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
+        val temporary = File(destination.parentFile, destination.name + ".part")
+        try {
+            val status = connection.responseCode
+            require(status in 200..299) { "GitHub asset download failed (HTTP $status)." }
+            var copied = 0L
+            connection.inputStream.use { input ->
+                FileOutputStream(temporary).use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= 10L * 1024L * 1024L) { "Asset exceeded the 10 MB per-file limit." }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            require(copied > 0L) { "GitHub returned an empty asset." }
+            if (destination.exists()) destination.delete()
+            check(temporary.renameTo(destination)) { "Could not finalize downloaded attachment." }
+            return copied
+        } catch (error: Throwable) {
+            temporary.delete()
+            throw error
+        } finally {
+            connection.disconnect()
         }
     }
 
