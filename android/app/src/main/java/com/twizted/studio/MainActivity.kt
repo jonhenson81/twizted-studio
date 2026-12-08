@@ -3163,7 +3163,99 @@ class MainActivity : ComponentActivity() {
                                     }
                                     if (githubLoadedFiles.isNotEmpty()) {
                                         val loaded = githubLoadedFiles.count { it.content != null }
+                                        val chapterCount = githubLoadedFiles.count { it.section == BookImportSection.CHAPTER && it.content != null }
                                         Text("Content loaded: $loaded / ${githubLoadedFiles.size}", color = Starlight, fontSize = 10.sp)
+                                        Button(
+                                            onClick = {
+                                                val sourceFiles = githubLoadedFiles.filter { !it.content.isNullOrBlank() }
+                                                val chapterFiles = sourceFiles.filter { it.section == BookImportSection.CHAPTER }
+                                                    .sortedBy { it.path.lowercase() }
+                                                if (chapterFiles.isEmpty()) {
+                                                    githubImportError = "No chapter files were identified. Check the repository folders or rename files into a Chapters/ or Manuscript/ folder before importing."
+                                                } else {
+                                                    fun entry(file: GitHubBookFile) = BibleEntry(
+                                                        java.util.UUID.randomUUID().toString(),
+                                                        file.name.substringBeforeLast('.').replace(Regex("[_\\-]+"), " ").trim().ifBlank { file.name },
+                                                        file.content.orEmpty()
+                                                    )
+                                                    val chapterDrafts = sourceFiles.filter { it.section == BookImportSection.DRAFT }
+                                                    val chapters = chapterFiles.map { file ->
+                                                        val chapterTitle = Regex("(?m)^#\\s+(.+)$").find(file.content.orEmpty())?.groupValues?.get(1)?.trim()
+                                                            ?: file.name.substringBeforeLast('.').replace(Regex("[_\\-]+"), " ").trim()
+                                                        val relatedDrafts = chapterDrafts.filter { draft ->
+                                                            val draftStem = draft.name.substringBeforeLast('.').lowercase()
+                                                            draftStem.contains(chapterTitle.lowercase()) || chapterTitle.lowercase().contains(draftStem)
+                                                        }
+                                                        ChapterData(
+                                                            id = java.util.UUID.randomUUID().toString(),
+                                                            title = chapterTitle.ifBlank { "Untitled chapter" },
+                                                            body = file.content.orEmpty(),
+                                                            revisions = relatedDrafts.map { draft ->
+                                                                ChapterRevision(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), true,
+                                                                    draft.content.orEmpty())
+                                                            }
+                                                        )
+                                                    }.toMutableList()
+                                                    val unmatchedDrafts = chapterDrafts.filter { draft ->
+                                                        chapters.none { chapter ->
+                                                            draft.name.substringBeforeLast('.').contains(chapter.title, ignoreCase = true) ||
+                                                                chapter.title.contains(draft.name.substringBeforeLast('.'), ignoreCase = true)
+                                                        }
+                                                    }
+                                                    unmatchedDrafts.forEach { draft ->
+                                                        chapters += ChapterData(
+                                                            id = java.util.UUID.randomUUID().toString(),
+                                                            title = "Draft — ${draft.name.substringBeforeLast('.')}",
+                                                            revisions = listOf(ChapterRevision(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), true, draft.content.orEmpty()))
+                                                        )
+                                                    }
+                                                    val metadata = sourceFiles.firstOrNull {
+                                                        it.section == BookImportSection.METADATA && it.name.endsWith(".json", true)
+                                                    }?.content?.let { runCatching { JSONObject(it) }.getOrNull() }
+                                                    val readme = sourceFiles.firstOrNull { it.name.equals("README.md", true) }?.content.orEmpty()
+                                                    val ideas = sourceFiles.filter { it.section == BookImportSection.IDEA }
+                                                    val notes = buildString {
+                                                        if (readme.isNotBlank()) appendLine("Repository README / project notes:\\n$readme")
+                                                        sourceFiles.filter { it.section == BookImportSection.UNCLASSIFIED || it.section == BookImportSection.ASSET }
+                                                            .forEach { appendLine("\\n[Source file: ${it.path}]\\n${it.content.orEmpty()}") }
+                                                        if (ideas.isNotEmpty()) ideas.forEach { appendLine("\\n[Imported idea: ${it.path}]\\n${it.content.orEmpty()}") }
+                                                    }.take(50000)
+                                                    val bookTitle = metadata?.optString("title")?.takeIf { !it.isNullOrBlank() }
+                                                        ?: githubScan?.repository?.replace(Regex("[-_]+"), " ")?.replaceFirstChar { it.uppercase() }
+                                                        ?: "Imported book"
+                                                    val imported = ProjectData(
+                                                        id = java.util.UUID.randomUUID().toString(),
+                                                        title = bookTitle,
+                                                        chapters = chapters,
+                                                        characterEntries = sourceFiles.filter { it.section == BookImportSection.CHARACTER }.map(::entry),
+                                                        locationEntries = sourceFiles.filter { it.section == BookImportSection.LOCATION }.map(::entry),
+                                                        loreEntries = sourceFiles.filter { it.section == BookImportSection.LORE }.map(::entry),
+                                                        researchEntries = sourceFiles.filter { it.section == BookImportSection.RESEARCH }.map(::entry),
+                                                        author = metadata?.optString("author").orEmpty(),
+                                                        series = metadata?.optString("series").orEmpty(),
+                                                        genre = metadata?.optString("genre").orEmpty(),
+                                                        synopsis = metadata?.optString("synopsis").orEmpty(),
+                                                        status = "Draft",
+                                                        notes = notes
+                                                    )
+                                                    projects = projects + imported
+                                                    selectedProjectId = imported.id
+                                                    selectedChapterId = imported.chapters.firstOrNull()?.id.orEmpty()
+                                                    if (ideas.isNotEmpty()) {
+                                                        val importedIdeas = ideas.map { StudioMessage("user", "Imported from GitHub: ${it.path}\\n\\n${it.content.orEmpty()}") }
+                                                        prefs.edit().putString("studio_chat_${imported.id}", encodeStudioMessages(importedIdeas)).apply()
+                                                    }
+                                                    githubToken = ""
+                                                    githubImportError = ""
+                                                    showGitHubImport = false
+                                                    activeTab = "Library"
+                                                    ioMessage = "Imported ${imported.title}: ${chapterFiles.size} manuscript chapters, ${unmatchedDrafts.size + chapterDrafts.size - unmatchedDrafts.size} draft versions, and ${imported.characterEntries.size + imported.locationEntries.size + imported.loreEntries.size + imported.researchEntries.size} Story Bible entries. Review the imported book before editing."
+                                                }
+                                            },
+                                            enabled = !githubImportBusy && chapterCount > 0,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF49386C))
+                                        ) { Text("Import as new book · $chapterCount chapters") }
                                     }
                                 }
                             }
