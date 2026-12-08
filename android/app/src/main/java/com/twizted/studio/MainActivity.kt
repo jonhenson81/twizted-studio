@@ -530,6 +530,14 @@ class MainActivity : ComponentActivity() {
                 var directDownloadReceivedBytes by remember { mutableLongStateOf(0L) }
                 var directDownloadTotalBytes by remember { mutableLongStateOf(-1L) }
                 var pendingDeleteModelPath by remember { mutableStateOf<String?>(null) }
+                var showGitHubImport by remember { mutableStateOf(false) }
+                var githubRepositoryUrl by remember { mutableStateOf("") }
+                var githubBranch by remember { mutableStateOf("main") }
+                var githubToken by remember { mutableStateOf("") }
+                var githubImportBusy by remember { mutableStateOf(false) }
+                var githubImportError by remember { mutableStateOf("") }
+                var githubScan by remember { mutableStateOf<GitHubBookScan?>(null) }
+                var githubLoadedFiles by remember { mutableStateOf<List<GitHubBookFile>>(emptyList()) }
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
                 var aiResultContext by remember { mutableStateOf("") }
@@ -1235,6 +1243,15 @@ class MainActivity : ComponentActivity() {
                                 OutlinedButton(onClick = { backupImportLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.weight(1f)) {
                                     Icon(Icons.Filled.CloudDownload, null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text("Import backup")
                                 }
+                            }
+                            OutlinedButton(onClick = {
+                                showGitHubImport = true
+                                githubImportError = ""
+                                githubScan = null
+                                githubLoadedFiles = emptyList()
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Filled.CloudDownload, null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp)); Text("Import book from GitHub")
                             }
                             OutlinedButton(onClick = {
                                 recoveryChoices = File(filesDir, "recovery").listFiles()
@@ -3087,6 +3104,111 @@ class MainActivity : ComponentActivity() {
                         },
                         dismissButton = {
                             TextButton(onClick = { pendingDeleteModelPath = null }) { Text("Cancel") }
+                        }
+                    )
+                }
+                if (showGitHubImport) {
+                    AlertDialog(
+                        onDismissRequest = { if (!githubImportBusy) showGitHubImport = false },
+                        title = { Text("Import a book from GitHub") },
+                        text = {
+                            Column(
+                                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Text("Scan a repository first. Nothing is added to your Library until you review the results and choose Import.", color = Muted, fontSize = 11.sp)
+                                OutlinedTextField(
+                                    value = githubRepositoryUrl,
+                                    onValueChange = { githubRepositoryUrl = it; githubScan = null; githubLoadedFiles = emptyList() },
+                                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                    label = { Text("GitHub repository URL") },
+                                    placeholder = { Text("https://github.com/owner/book-repository") },
+                                    colors = fieldColors()
+                                )
+                                OutlinedTextField(
+                                    value = githubBranch,
+                                    onValueChange = { githubBranch = it; githubScan = null; githubLoadedFiles = emptyList() },
+                                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                    label = { Text("Branch") }, colors = fieldColors()
+                                )
+                                OutlinedTextField(
+                                    value = githubToken,
+                                    onValueChange = { githubToken = it; githubScan = null; githubLoadedFiles = emptyList() },
+                                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                    label = { Text("Private repository token (optional)") },
+                                    placeholder = { Text("Fine-grained token with Contents: Read-only") },
+                                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                    colors = fieldColors()
+                                )
+                                Text("Token is kept only in this open import session and is never saved to preferences. Public repositories do not need one.", color = Muted, fontSize = 9.sp)
+                                if (githubImportError.isNotBlank()) Text(githubImportError, color = Color(0xFFE39AAB), fontSize = 10.sp)
+                                githubScan?.let { scan ->
+                                    val groups = scan.files.groupBy { it.section }
+                                    Text("${scan.owner}/${scan.repository} · ${scan.branch}", color = Starlight, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Text("${scan.files.size} supported text files found${if (scan.truncated) " (repository listing was capped; some files may not be shown)" else ""}.", color = Muted, fontSize = 10.sp)
+                                    listOf(
+                                        BookImportSection.CHAPTER, BookImportSection.DRAFT, BookImportSection.CHARACTER,
+                                        BookImportSection.LOCATION, BookImportSection.LORE, BookImportSection.RESEARCH,
+                                        BookImportSection.IDEA, BookImportSection.METADATA, BookImportSection.ASSET,
+                                        BookImportSection.UNCLASSIFIED
+                                    ).forEach { section ->
+                                        val files = groups[section].orEmpty()
+                                        if (files.isNotEmpty()) {
+                                            Text("${section.name.replace('_', ' ')} · ${files.size}", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            files.take(8).forEach { file ->
+                                                Text("• ${file.path}${if (file.content == null) " · not loaded (size limit or unsupported encoding)" else ""}", color = Muted, fontSize = 9.sp)
+                                            }
+                                            if (files.size > 8) Text("…and ${files.size - 8} more", color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
+                                    if (githubLoadedFiles.isNotEmpty()) {
+                                        val loaded = githubLoadedFiles.count { it.content != null }
+                                        Text("Content loaded: $loaded / ${githubLoadedFiles.size}", color = Starlight, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                TextButton(
+                                    enabled = !githubImportBusy && githubRepositoryUrl.isNotBlank(),
+                                    onClick = {
+                                        githubImportBusy = true
+                                        githubImportError = ""
+                                        githubScan = null
+                                        githubLoadedFiles = emptyList()
+                                        val url = githubRepositoryUrl
+                                        val branch = githubBranch
+                                        val token = githubToken
+                                        coroutineScope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching { GitHubBookImporter.scan(url, branch, token) }
+                                            }
+                                            result.onSuccess { githubScan = it }
+                                                .onFailure { githubImportError = it.localizedMessage ?: "Could not scan this repository." }
+                                            githubImportBusy = false
+                                        }
+                                    }
+                                ) { Text(if (githubImportBusy) "Working…" else "Scan repository") }
+                                TextButton(
+                                    enabled = !githubImportBusy && githubScan != null && githubLoadedFiles.isEmpty(),
+                                    onClick = {
+                                        val scan = githubScan ?: return@TextButton
+                                        githubImportBusy = true
+                                        githubImportError = ""
+                                        val token = githubToken
+                                        coroutineScope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching { GitHubBookImporter.loadTextFiles(scan, token) }
+                                            }
+                                            result.onSuccess { githubLoadedFiles = it }
+                                                .onFailure { githubImportError = it.localizedMessage ?: "Could not load repository files." }
+                                            githubImportBusy = false
+                                        }
+                                    }
+                                ) { Text("Load preview") }
+                                TextButton(onClick = { if (!githubImportBusy) showGitHubImport = false }) { Text("Close") }
+                            }
                         }
                     )
                 }
