@@ -3257,8 +3257,9 @@ class MainActivity : ComponentActivity() {
                                                     val bookTitle = metadata?.optString("title")?.takeIf { !it.isNullOrBlank() }
                                                         ?: githubScan?.repository?.replace(Regex("[-_]+"), " ")?.replaceFirstChar { it.uppercase() }
                                                         ?: "Imported book"
+                                                    val importedId = java.util.UUID.randomUUID().toString()
                                                     val importedAssets = withContext(Dispatchers.IO) {
-                                                        val scan = githubScan
+                                                        val scan = githubScan ?: error("GitHub scan expired. Scan the repository again.")
                                                         val token = githubToken
                                                         val assetFiles = scan?.files?.filter { it.section == BookImportSection.ASSET }.orEmpty()
                                                             .filter { it.sizeBytes in 1..10L * 1024L * 1024L }
@@ -3290,7 +3291,6 @@ class MainActivity : ComponentActivity() {
                                                             }.getOrNull()
                                                         }
                                                     }
-                                                    val importedId = java.util.UUID.randomUUID().toString()
                                                     val imported = ProjectData(
                                                         id = importedId,
                                                         title = bookTitle,
