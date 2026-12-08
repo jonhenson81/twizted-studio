@@ -532,7 +532,8 @@ class MainActivity : ComponentActivity() {
                 var pendingDeleteModelPath by remember { mutableStateOf<String?>(null) }
                 var showGitHubImport by remember { mutableStateOf(false) }
                 var githubRepositoryUrl by remember { mutableStateOf("") }
-                var githubBranch by remember { mutableStateOf("main") }
+                var githubBranch by remember { mutableStateOf("") }
+                var githubFolder by remember { mutableStateOf("") }
                 var githubToken by remember { mutableStateOf("") }
                 var githubImportBusy by remember { mutableStateOf(false) }
                 var githubImportError by remember { mutableStateOf("") }
@@ -3129,7 +3130,15 @@ class MainActivity : ComponentActivity() {
                                     value = githubBranch,
                                     onValueChange = { githubBranch = it; githubScan = null; githubLoadedFiles = emptyList() },
                                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                    label = { Text("Branch") }, colors = fieldColors()
+                                    label = { Text("Branch (blank = repository default)") }, colors = fieldColors()
+                                )
+                                OutlinedTextField(
+                                    value = githubFolder,
+                                    onValueChange = { githubFolder = it; githubScan = null; githubLoadedFiles = emptyList() },
+                                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                    label = { Text("Book folder (optional)") },
+                                    placeholder = { Text("e.g. The-Unclaimed/Story-Bible") },
+                                    colors = fieldColors()
                                 )
                                 OutlinedTextField(
                                     value = githubToken,
@@ -3271,10 +3280,11 @@ class MainActivity : ComponentActivity() {
                                         githubLoadedFiles = emptyList()
                                         val url = githubRepositoryUrl
                                         val branch = githubBranch
+                                        val folder = githubFolder
                                         val token = githubToken
                                         coroutineScope.launch {
                                             val result = withContext(Dispatchers.IO) {
-                                                runCatching { GitHubBookImporter.scan(url, branch, token) }
+                                                runCatching { GitHubBookImporter.scan(url, branch, token, folder) }
                                             }
                                             result.onSuccess { githubScan = it }
                                                 .onFailure { githubImportError = it.localizedMessage ?: "Could not scan this repository." }
