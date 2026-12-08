@@ -3182,7 +3182,15 @@ class MainActivity : ComponentActivity() {
                                             onClick = {
                                                 val sourceFiles = githubLoadedFiles.filter { !it.content.isNullOrBlank() }
                                                 val chapterFiles = sourceFiles.filter { it.section == BookImportSection.CHAPTER }
-                                                    .sortedBy { it.path.lowercase() }
+                                                    .sortedWith(compareBy<GitHubBookFile> { file ->
+                                                        val name = file.name.lowercase()
+                                                        when {
+                                                            name.startsWith("prologue") -> 0
+                                                            else -> Regex("^(?:chapter|ch)[ _.-]*(\\d+)").find(name)?.groupValues?.get(1)?.toIntOrNull()
+                                                                ?: Regex("^([0-9]+)").find(name)?.groupValues?.get(1)?.toIntOrNull()
+                                                                ?: Int.MAX_VALUE
+                                                        }
+                                                    }.thenBy { it.path.lowercase() })
                                                 if (chapterFiles.isEmpty()) {
                                                     githubImportError = "No chapter files were identified. Check the repository folders or rename files into a Chapters/ or Manuscript/ folder before importing."
                                                 } else {
