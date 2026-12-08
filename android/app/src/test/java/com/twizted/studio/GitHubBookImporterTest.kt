@@ -16,8 +16,12 @@ class GitHubBookImporterTest {
     @Test
     fun manuscriptChaptersAreSeparatedFromPlanningDocuments() {
         assertEquals(
-            BookImportSection.CHAPTER,
+            BookImportSection.IDEA,
             GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/01-Chapters/CH001-The-Other-Morning.md")
+        )
+        assertEquals(
+            BookImportSection.CHAPTER,
+            GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/02-Final-Chapters/CH001-The-Other-Morning.md")
         )
         assertEquals(
             BookImportSection.IDEA,
