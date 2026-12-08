@@ -2863,6 +2863,22 @@ class MainActivity : ComponentActivity() {
                                 OutlinedTextField(value = draftDialogueStyle, onValueChange = { draftDialogueStyle = it }, label = { Text("Dialogue style") }, placeholder = { Text("Naturalistic, dramatic, witty…") })
                                 OutlinedTextField(value = draftAutomationInstructions, onValueChange = { draftAutomationInstructions = it }, label = { Text("AI automation instructions") }, minLines = 3)
                                 Divider(color = Color(0xFF454154))
+                                val detailAssets = projects.firstOrNull { it.id == editingProjectId }?.assets.orEmpty()
+                                Divider(color = Color(0xFF454154))
+                                Text("LOCAL BOOK ATTACHMENTS · ${detailAssets.size}", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                if (detailAssets.isEmpty()) {
+                                    Text("No imported attachments are stored for this book.", color = Muted, fontSize = 11.sp)
+                                } else {
+                                    detailAssets.forEach { asset ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(asset.name, color = Paper, fontSize = 11.sp)
+                                            Text("${asset.mimeType} · ${"%.1f".format(asset.sizeBytes / 1024.0)} KB · source: ${asset.sourcePath}",
+                                                color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
+                                    Text("Files are stored in this book's private attachment folder. They are not mixed into manuscript text.",
+                                        color = Muted, fontSize = 10.sp)
+                                }
                                 Text("FRONT MATTER", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 OutlinedTextField(value = draftDedication, onValueChange = { draftDedication = it }, label = { Text("Dedication") }, minLines = 2)
                                 OutlinedTextField(value = draftCopyright, onValueChange = { draftCopyright = it }, label = { Text("Copyright / edition line") }, minLines = 2)
