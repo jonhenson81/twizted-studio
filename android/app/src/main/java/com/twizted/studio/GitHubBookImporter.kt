@@ -2,7 +2,9 @@ package com.twizted.studio
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File\nimport java.io.FileOutputStream\nimport java.net.HttpURLConnection
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Base64
