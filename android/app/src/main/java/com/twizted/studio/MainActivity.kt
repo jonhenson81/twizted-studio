@@ -529,6 +529,7 @@ class MainActivity : ComponentActivity() {
                 var directDownloadBusy by remember { mutableStateOf(false) }
                 var directDownloadReceivedBytes by remember { mutableLongStateOf(0L) }
                 var directDownloadTotalBytes by remember { mutableLongStateOf(-1L) }
+                var pendingDeleteModelPath by remember { mutableStateOf<String?>(null) }
                 var aiPrompt by remember { mutableStateOf("") }
                 var aiResult by remember { mutableStateOf("") }
                 var aiResultContext by remember { mutableStateOf("") }
@@ -1848,6 +1849,10 @@ class MainActivity : ComponentActivity() {
                                                     },
                                                     enabled = !isActiveModel && !aiBusy && !directDownloadBusy
                                                 ) { Text(if (isActiveModel) "In use" else "Use model", color = Purple, fontSize = 9.sp) }
+                                                TextButton(
+                                                    onClick = { pendingDeleteModelPath = modelFile.absolutePath },
+                                                    enabled = !isActiveModel && !aiBusy && !directDownloadBusy
+                                                ) { Text("Remove", color = Color(0xFFE39AAB), fontSize = 9.sp) }
                                             }
                                         }
                                     }
@@ -3045,6 +3050,44 @@ class MainActivity : ComponentActivity() {
                             }) { Text("Replace workspace", color = Color(0xFFE39AAB)) }
                         },
                         dismissButton = { TextButton(onClick = { pendingWorkspaceBackup = null }) { Text("Cancel") } }
+                    )
+                }
+                if (pendingDeleteModelPath != null) {
+                    val deletingModel = File(pendingDeleteModelPath!!)
+                    AlertDialog(
+                        onDismissRequest = { pendingDeleteModelPath = null },
+                        title = { Text("Remove local model copy?") },
+                        text = {
+                            Text("This removes only the copy stored inside Twizted Studio: ${deletingModel.name}. It does not delete or modify the original model in Velvet Core or any other folder. The active model cannot be removed.")
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val modelDirectory = File(filesDir, "models").canonicalFile
+                                val candidate = deletingModel.canonicalFile
+                                val isInsideLibrary = candidate.parentFile == modelDirectory
+                                val isActive = modelPath.isNotBlank() && runCatching {
+                                    File(modelPath).canonicalFile == candidate
+                                }.getOrDefault(false)
+                                if (!isInsideLibrary) {
+                                    directDownloadMessage = "Removal blocked: this file is outside Twizted Studio's private model library."
+                                } else if (isActive) {
+                                    directDownloadMessage = "The active model cannot be removed. Switch to another model first."
+                                } else if (!candidate.exists()) {
+                                    directDownloadMessage = "This model file is already missing."
+                                } else if (candidate.delete()) {
+                                    directDownloadMessage = "Removed ${candidate.name} from Twizted Studio. Other app and folder copies were not touched."
+                                } else {
+                                    directDownloadMessage = "Could not remove ${candidate.name}. No other model files were changed."
+                                }
+                                privateModelFiles = File(filesDir, "models").listFiles()
+                                    ?.filter { it.isFile && it.name.endsWith(".gguf", ignoreCase = true) }
+                                    ?.sortedBy { it.name.lowercase() } ?: emptyList()
+                                pendingDeleteModelPath = null
+                            }) { Text("Remove copy", color = Color(0xFFE39AAB)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pendingDeleteModelPath = null }) { Text("Cancel") }
+                        }
                     )
                 }
                 if (showAboutDialog) {
