@@ -2515,8 +2515,8 @@ class MainActivity : ComponentActivity() {
                         }
                         else -> {
                             Text(project.title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text("✧  THE LORE ARCHIVE", color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.25.sp)
-                            Text("Build a reference collection for this book.", color = Muted, fontSize = 11.sp)
+                            Text("✧  THE STORY ARCHIVE", color = Starlight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.25.sp)
+                            Text("Organize characters, locations, lore, research and planning for this book.", color = Muted, fontSize = 11.sp)
                             Text("PROJECT NOTES", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             OutlinedTextField(value = project.notes, onValueChange = { value -> updateProject { it.copy(notes = value) } },
                                 placeholder = { Text("Ideas, themes, open questions, research leads…", color = Muted) },
@@ -3346,17 +3346,33 @@ class MainActivity : ComponentActivity() {
                                                         it.section == BookImportSection.METADATA && it.name.endsWith(".json", true)
                                                     }?.content?.let { runCatching { JSONObject(it) }.getOrNull() }
                                                     val readme = sourceFiles.firstOrNull { it.name.equals("README.md", true) }?.content.orEmpty()
+                                                    val scannedFiles = githubScan?.files.orEmpty()
+                                                    val loadedPaths = sourceFiles.map { it.path }.toSet()
+                                                    val notLoadedFiles = scannedFiles.filter {
+                                                        it.section != BookImportSection.ASSET && it.path !in loadedPaths
+                                                    }
+                                                    val oversizedAssets = scannedFiles.filter {
+                                                        it.section == BookImportSection.ASSET && it.sizeBytes > 10L * 1024L * 1024L
+                                                    }
                                                     val notes = buildString {
-                                                        if (readme.isNotBlank()) appendLine("Repository README / project notes:\n$readme")
-                                                        sourceFiles.filter { it.section == BookImportSection.UNCLASSIFIED || it.section == BookImportSection.ASSET }
+                                                        appendLine("[GitHub import source manifest]")
+                                                        scannedFiles.forEach { appendLine("${it.section}: ${it.path} (${it.sizeBytes} bytes)") }
+                                                        if (githubScan?.truncated == true) {
+                                                            appendLine("\n[Import warning: GitHub truncated or capped the repository listing. Review the source repository for files that were not included in this scan.]")
+                                                        }
+                                                        if (notLoadedFiles.isNotEmpty()) {
+                                                            appendLine("\n[Import warning: These scanned text files were not loaded because of per-file or total import limits, or because GitHub did not return readable text. Their source paths are preserved here.]")
+                                                            notLoadedFiles.forEach { appendLine("${it.path} (${it.sizeBytes} bytes)") }
+                                                        }
+                                                        if (oversizedAssets.isNotEmpty()) {
+                                                            appendLine("\n[Import warning: These attachments exceed the 10 MB per-file limit and were not copied into the book.]")
+                                                            oversizedAssets.forEach { appendLine("${it.path} (${it.sizeBytes} bytes)") }
+                                                        }
+                                                        if (readme.isNotBlank()) appendLine("\nRepository README / project notes:\n$readme")
+                                                        sourceFiles.filter { it.section == BookImportSection.UNCLASSIFIED }
                                                             .forEach { appendLine("\n[Source file: ${it.path}]\n${it.content.orEmpty()}") }
                                                         if (unmatchedDrafts.isNotEmpty()) unmatchedDrafts.forEach {
                                                             appendLine("\n[Unmatched draft preserved from ${it.path}]\n${it.content.orEmpty()}")
-                                                        }
-                                                        appendLine("\n[GitHub import source manifest]")
-                                                        githubScan?.files.orEmpty().forEach { appendLine("${it.section}: ${it.path}") }
-                                                        if (githubScan?.truncated == true) {
-                                                            appendLine("\n[Import warning: GitHub truncated or capped the repository listing. Review the source repository for files that were not included in this scan.]")
                                                         }
                                                     }.take(50000)
                                                     val bookOverview = sourceFiles.firstOrNull { it.name.equals("Book-One-Overview.md", true) }?.content.orEmpty()
@@ -3428,7 +3444,7 @@ class MainActivity : ComponentActivity() {
                                                     githubImportError = ""
                                                     showGitHubImport = false
                                                     activeTab = "Library"
-                                                    ioMessage = "Imported ${completedImport.title}: ${chapterFiles.size} manuscript chapters, ${chapterDrafts.size} draft files, ${completedImport.characterEntries.size + completedImport.locationEntries.size + completedImport.loreEntries.size + completedImport.researchEntries.size} Story Bible entries, and ${completedImport.assets.size} local attachments. Review the imported book before editing."
+                                                    ioMessage = "Imported ${completedImport.title}: ${chapterFiles.size} manuscript chapters, ${chapterDrafts.size} draft files, ${completedImport.characterEntries.size + completedImport.locationEntries.size + completedImport.loreEntries.size + completedImport.researchEntries.size + completedImport.planningEntries.size} Story Bible and planning entries, and ${completedImport.assets.size} local attachments. Review the imported book before editing."
                                                 }
                                                 }
                                             },
