@@ -1,2 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths><cache-path name="exported_books" path="exports/" /><files-path name="encrypted_backups" path="backups/" /></paths>
+<paths><cache-path name="exported_books" path="exports/" /><files-path name="encrypted_backups" path="backups/" /><files-path name="book_attachments" path="imported-assets/" /></paths>
