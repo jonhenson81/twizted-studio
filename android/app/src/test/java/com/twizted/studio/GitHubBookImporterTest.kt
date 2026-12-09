@@ -96,6 +96,7 @@ class GitHubBookImporterTest {
     @Test
     fun interludesAreManuscriptMaterialAndRevisionReadmeIsNotADraft() {
         assertEquals(BookImportSection.CHAPTER, GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/02-Interludes/Interlude-01.md"))
+        assertEquals(BookImportSection.IDEA, GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/02-Interludes/README.md"))
         assertEquals(BookImportSection.IDEA, GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/06-Revision-History/README.md"))
         assertEquals(BookImportSection.DRAFT, GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/06-Revision-History/Revision-Log.md"))
     }
