@@ -160,17 +160,21 @@ internal object GitHubBookImporter {
             folders.any { it in setOf("locations", "location", "settings", "places", "world-locations", "hollow-station") } -> BookImportSection.LOCATION
             folders.any { it in setOf("reference-atlas", "reference_atlas") } &&
                 (stem.contains("map") || stem.contains("city")) -> BookImportSection.LOCATION
+            folders.any { it in setOf("revision-history", "drafts", "alternate-drafts", "versions", "revisions") } &&
+                file == "readme.md" -> BookImportSection.IDEA
             folders.any {
                 it in setOf(
                     "lore", "worldbuilding", "world-building", "story-bible", "story_bible", "world-bible",
                     "history", "magic-system", "magic-and-abilities", "glossary", "lineages", "languages",
                     "cosmology", "origin-earth", "other-earths", "peoples-and-species", "species",
-                    "factions-and-institutions", "artifacts-and-relics", "artifacts", "appendices",
+                    "factions-and-institutions", "artifacts-and-relics", "artifacts", "relics", "appendices",
                     "reference-atlas", "reference_atlas"
                 )
             } -> BookImportSection.LORE
             folders.any { it in setOf("continuity", "chapter-summaries", "chapter-summaries-and-notes") } -> BookImportSection.IDEA
             folders.any { it in setOf("revision-history", "drafts", "alternate-drafts", "versions", "revisions") } -> BookImportSection.DRAFT
+            folders.any { it in setOf("visual-archive", "illustrations") } -> BookImportSection.IDEA
+            file in setOf("canon-status.md", "changelog.md", "master-index.md") -> BookImportSection.IDEA
             folders.any { it in setOf("reference-atlas", "reference_atlas") } &&
                 (stem.contains("map") || stem.contains("city")) -> BookImportSection.LOCATION
             folders.any { it in setOf("research", "references", "sources", "bibliography") } -> BookImportSection.RESEARCH
@@ -181,7 +185,7 @@ internal object GitHubBookImporter {
             planningDocument -> BookImportSection.IDEA
             folders.any { it in setOf("final-chapters", "final-manuscript", "manuscript-chapters") } -> BookImportSection.CHAPTER
             rawFolders.any { it.matches(Regex("01[-_. ]*chapters")) } && folders.any { it == "manuscript" } -> BookImportSection.IDEA
-            folders.any { it in setOf("chapters", "episodes") } -> BookImportSection.CHAPTER
+            folders.any { it in setOf("chapters", "episodes", "interludes") } -> BookImportSection.CHAPTER
             Regex("(?i)^(chapter|ch|prologue|epilogue)[ _.-]*[0-9ivx]*").containsMatchIn(stem) ||
                 Regex("^[0-9]{1,3}[ _.-]+").containsMatchIn(stem) -> BookImportSection.CHAPTER
             all.contains("draft") -> BookImportSection.DRAFT
