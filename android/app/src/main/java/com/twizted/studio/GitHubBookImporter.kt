@@ -158,6 +158,8 @@ internal object GitHubBookImporter {
             file == "readme.md" && folders.any { it == "final-chapters" } -> BookImportSection.IDEA
             folders.any { it in setOf("characters", "cast", "character-profiles", "character_profiles") } -> BookImportSection.CHARACTER
             folders.any { it in setOf("locations", "location", "settings", "places", "world-locations", "hollow-station") } -> BookImportSection.LOCATION
+            folders.any { it in setOf("reference-atlas", "reference_atlas") } &&
+                (stem.contains("map") || stem.contains("city")) -> BookImportSection.LOCATION
             folders.any {
                 it in setOf(
                     "lore", "worldbuilding", "world-building", "story-bible", "story_bible", "world-bible",
