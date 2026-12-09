@@ -325,7 +325,8 @@ private data class ProjectData(
     val descriptionLevel: String = "",
     val dialogueStyle: String = "",
     val automationInstructions: String = "",
-    val assets: List<ProjectAsset> = emptyList()
+    val assets: List<ProjectAsset> = emptyList(),
+    val planningEntries: List<BibleEntry> = emptyList()
 )
 
 private fun validateProjectBackup(raw: String) {
@@ -441,7 +442,7 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
                 val asset = p.getJSONArray("assets").getJSONObject(index)
                 ProjectAsset(asset.optString("id"), asset.optString("name"), asset.optString("relativePath"),
                     asset.optString("mimeType"), asset.optLong("sizeBytes"), asset.optString("sourcePath"))
-            })
+            }).copy(planningEntries = readEntries("planningEntries", ""))
     }
 }
 
@@ -473,7 +474,8 @@ private fun encodeProjects(projects: List<ProjectData>): String {
             .put("characterEntries", entriesJson(p.characterEntries))
             .put("locationEntries", entriesJson(p.locationEntries))
             .put("loreEntries", entriesJson(p.loreEntries))
-            .put("researchEntries", entriesJson(p.researchEntries)).put("notes", p.notes)
+            .put("researchEntries", entriesJson(p.researchEntries))
+            .put("planningEntries", entriesJson(p.planningEntries)).put("notes", p.notes)
             .put("dedication", p.dedication).put("copyright", p.copyright).put("acknowledgements", p.acknowledgements)
             .put("author", p.author).put("series", p.series).put("genre", p.genre)
             .put("synopsis", p.synopsis).put("status", p.status)
@@ -618,7 +620,7 @@ class MainActivity : ComponentActivity() {
                 var focusWritingMode by remember { mutableStateOf(false) }
                 var showWritingReferences by remember { mutableStateOf(false) }
                 var showAiContextPreview by remember { mutableStateOf(false) }
-                var selectedAiReferenceCategories by remember { mutableStateOf(setOf("Characters", "Locations", "Lore", "Research")) }
+                var selectedAiReferenceCategories by remember { mutableStateOf(setOf("Characters", "Locations", "Lore", "Research", "Planning")) }
                 var aiTaskMode by remember { mutableStateOf("Writing") }
                 var studioPrompt by remember { mutableStateOf("") }
                 var studioMessages by remember { mutableStateOf(decodeStudioMessages(prefs.getString("studio_chat_${projects.first().id}", "[]"))) }
@@ -692,6 +694,7 @@ class MainActivity : ComponentActivity() {
                     "Characters" -> project.characterEntries
                     "Locations" -> project.locationEntries
                     "Lore" -> project.loreEntries
+                    "Planning" -> project.planningEntries
                     else -> project.researchEntries
                 }
                 fun updateBibleEntries(category: String, transform: (List<BibleEntry>) -> List<BibleEntry>) {
@@ -700,6 +703,7 @@ class MainActivity : ComponentActivity() {
                             "Characters" -> p.copy(characterEntries = transform(p.characterEntries), characters = "")
                             "Locations" -> p.copy(locationEntries = transform(p.locationEntries), locations = "")
                             "Lore" -> p.copy(loreEntries = transform(p.loreEntries), lore = "")
+                            "Planning" -> p.copy(planningEntries = transform(p.planningEntries))
                             else -> p.copy(researchEntries = transform(p.researchEntries))
                         }
                     }
@@ -1694,7 +1698,7 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier.fillMaxWidth()) {
                                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    listOf("Characters", "Locations", "Lore", "Research").forEach { category ->
+                                                    listOf("Characters", "Locations", "Lore", "Research", "Planning").forEach { category ->
                                                         FilterChip(selected = writingReferenceCategory == category,
                                                             onClick = { writingReferenceCategory = category },
                                                             label = { Text(category) })
@@ -2112,11 +2116,12 @@ class MainActivity : ComponentActivity() {
                                 color = Muted, fontSize = 10.sp)
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("Characters", "Locations", "Lore", "Research").forEach { category ->
+                                listOf("Characters", "Locations", "Lore", "Research", "Planning").forEach { category ->
                                     val categoryIcon = when (category) {
                                         "Characters" -> Icons.Filled.Person
                                         "Locations" -> Icons.Filled.Place
                                         "Lore" -> Icons.Filled.MenuBook
+                                        "Planning" -> Icons.Filled.EditNote
                                         else -> Icons.Filled.Science
                                     }
                                     FilterChip(
@@ -2445,7 +2450,7 @@ class MainActivity : ComponentActivity() {
                                                 appendLine("SELECTED CHAPTER: ${current.title}")
                                                 appendLine("CHAPTER EXCERPT: ${(current.editedBody.ifBlank { current.body }).take(2200)}")
                                             }
-                                            listOf("Characters" to projectSnapshot.characterEntries, "Locations" to projectSnapshot.locationEntries, "Lore" to projectSnapshot.loreEntries).forEach { (category, entries) ->
+                                            listOf("Characters" to projectSnapshot.characterEntries, "Locations" to projectSnapshot.locationEntries, "Lore" to projectSnapshot.loreEntries, "Research" to projectSnapshot.researchEntries, "Planning" to projectSnapshot.planningEntries).forEach { (category, entries) ->
                                                 if (entries.isNotEmpty()) {
                                                     appendLine("STORY BIBLE — $category:")
                                                     entries.take(5).forEach { entry -> appendLine("${entry.title}: ${entry.details.take(450)}") }
@@ -2518,12 +2523,13 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp, max = 150.dp), colors = fieldColors(),
                                 textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 13.sp, lineHeight = 19.sp))
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("Characters", "Locations", "Lore", "Research").forEach { category ->
+                                listOf("Characters", "Locations", "Lore", "Research", "Planning").forEach { category ->
                                     val categoryCount = bibleEntries(category).size
                                     val categoryIcon = when (category) {
                                         "Characters" -> Icons.Filled.Person
                                         "Locations" -> Icons.Filled.Place
                                         "Lore" -> Icons.Filled.MenuBook
+                                        "Planning" -> Icons.Filled.EditNote
                                         else -> Icons.Filled.Science
                                     }
                                     FilterChip(selected = selectedBibleCategory == category, onClick = {
@@ -3340,12 +3346,10 @@ class MainActivity : ComponentActivity() {
                                                         it.section == BookImportSection.METADATA && it.name.endsWith(".json", true)
                                                     }?.content?.let { runCatching { JSONObject(it) }.getOrNull() }
                                                     val readme = sourceFiles.firstOrNull { it.name.equals("README.md", true) }?.content.orEmpty()
-                                                    val ideas = sourceFiles.filter { it.section == BookImportSection.IDEA }
                                                     val notes = buildString {
                                                         if (readme.isNotBlank()) appendLine("Repository README / project notes:\n$readme")
                                                         sourceFiles.filter { it.section == BookImportSection.UNCLASSIFIED || it.section == BookImportSection.ASSET }
                                                             .forEach { appendLine("\n[Source file: ${it.path}]\n${it.content.orEmpty()}") }
-                                                        if (ideas.isNotEmpty()) ideas.forEach { appendLine("\n[Imported idea: ${it.path}]\n${it.content.orEmpty()}") }
                                                         if (unmatchedDrafts.isNotEmpty()) unmatchedDrafts.forEach {
                                                             appendLine("\n[Unmatched draft preserved from ${it.path}]\n${it.content.orEmpty()}")
                                                         }
@@ -3407,6 +3411,7 @@ class MainActivity : ComponentActivity() {
                                                         locationEntries = sourceFiles.filter { it.section == BookImportSection.LOCATION }.map(::entry),
                                                         loreEntries = sourceFiles.filter { it.section == BookImportSection.LORE }.map(::entry),
                                                         researchEntries = sourceFiles.filter { it.section == BookImportSection.RESEARCH }.map(::entry),
+                                                        planningEntries = sourceFiles.filter { it.section == BookImportSection.IDEA }.map(::entry),
                                                         author = metadata?.optString("author").orEmpty(),
                                                         series = metadata?.optString("series").orEmpty().ifBlank { overviewSeriesTitle.orEmpty() },
                                                         genre = metadata?.optString("genre").orEmpty(),
@@ -3418,10 +3423,7 @@ class MainActivity : ComponentActivity() {
                                                     projects = projects + completedImport
                                                     selectedProjectId = completedImport.id
                                                     selectedChapterId = completedImport.chapters.firstOrNull()?.id.orEmpty()
-                                                    if (ideas.isNotEmpty()) {
-                                                        val importedIdeas = ideas.map { StudioMessage("user", "Imported from GitHub: ${it.path}\n\n${it.content.orEmpty()}") }
-                                                        prefs.edit().putString("studio_chat_${completedImport.id}", encodeStudioMessages(importedIdeas)).apply()
-                                                    }
+
                                                     githubToken = ""
                                                     githubImportError = ""
                                                     showGitHubImport = false
