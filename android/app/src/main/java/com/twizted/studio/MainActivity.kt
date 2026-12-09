@@ -326,7 +326,8 @@ private data class ProjectData(
     val dialogueStyle: String = "",
     val automationInstructions: String = "",
     val assets: List<ProjectAsset> = emptyList(),
-    val planningEntries: List<BibleEntry> = emptyList()
+    val planningEntries: List<BibleEntry> = emptyList(),
+    val draftEntries: List<BibleEntry> = emptyList()
 )
 
 private fun validateProjectBackup(raw: String) {
@@ -442,7 +443,10 @@ private fun decodeProjects(raw: String?, prefs: android.content.SharedPreference
                 val asset = p.getJSONArray("assets").getJSONObject(index)
                 ProjectAsset(asset.optString("id"), asset.optString("name"), asset.optString("relativePath"),
                     asset.optString("mimeType"), asset.optLong("sizeBytes"), asset.optString("sourcePath"))
-            }).copy(planningEntries = readEntries("planningEntries", ""))
+            }).copy(
+                planningEntries = readEntries("planningEntries", ""),
+                draftEntries = readEntries("draftEntries", "")
+            )
     }
 }
 
@@ -475,7 +479,8 @@ private fun encodeProjects(projects: List<ProjectData>): String {
             .put("locationEntries", entriesJson(p.locationEntries))
             .put("loreEntries", entriesJson(p.loreEntries))
             .put("researchEntries", entriesJson(p.researchEntries))
-            .put("planningEntries", entriesJson(p.planningEntries)).put("notes", p.notes)
+            .put("planningEntries", entriesJson(p.planningEntries))
+            .put("draftEntries", entriesJson(p.draftEntries)).put("notes", p.notes)
             .put("dedication", p.dedication).put("copyright", p.copyright).put("acknowledgements", p.acknowledgements)
             .put("author", p.author).put("series", p.series).put("genre", p.genre)
             .put("synopsis", p.synopsis).put("status", p.status)
@@ -695,6 +700,7 @@ class MainActivity : ComponentActivity() {
                     "Locations" -> project.locationEntries
                     "Lore" -> project.loreEntries
                     "Planning" -> project.planningEntries
+                    "Drafts" -> project.draftEntries
                     else -> project.researchEntries
                 }
                 fun updateBibleEntries(category: String, transform: (List<BibleEntry>) -> List<BibleEntry>) {
@@ -704,6 +710,7 @@ class MainActivity : ComponentActivity() {
                             "Locations" -> p.copy(locationEntries = transform(p.locationEntries), locations = "")
                             "Lore" -> p.copy(loreEntries = transform(p.loreEntries), lore = "")
                             "Planning" -> p.copy(planningEntries = transform(p.planningEntries))
+                            "Drafts" -> p.copy(draftEntries = transform(p.draftEntries))
                             else -> p.copy(researchEntries = transform(p.researchEntries))
                         }
                     }
@@ -1842,6 +1849,32 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                                if (draftBook.draftEntries.isNotEmpty()) {
+                                    Text("IMPORTED DRAFT DOCUMENTS  ·  ${draftBook.draftEntries.size}",
+                                        color = Starlight, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    draftBook.draftEntries.forEach { draft ->
+                                        Surface(color = Color(0xE6191428), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(draft.title, color = Paper, fontWeight = FontWeight.SemiBold)
+                                                Text("${wordCount(draft.details)} words  ·  Preserved from the imported source repository",
+                                                    color = Muted, fontSize = 10.sp)
+                                                Text(draft.details, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 5)
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                                    TextButton(onClick = {
+                                                        selectedBibleCategory = "Drafts"
+                                                        bibleSearchQuery = draft.title
+                                                        activeTab = "Story Bible"
+                                                    }) { Text("Open in archive") }
+                                                    TextButton(onClick = {
+                                                        pendingBookExport = draft.details
+                                                        val safe = draft.title.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifBlank { "draft" }
+                                                        bookExportLauncher.launch("$safe-draft.txt")
+                                                    }) { Text("Export draft") }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         "AI Core" -> {
@@ -2523,7 +2556,7 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp, max = 150.dp), colors = fieldColors(),
                                 textStyle = LocalTextStyle.current.copy(color = Paper, fontSize = 13.sp, lineHeight = 19.sp))
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("Characters", "Locations", "Lore", "Research", "Planning").forEach { category ->
+                                listOf("Characters", "Locations", "Lore", "Research", "Planning", "Drafts").forEach { category ->
                                     val categoryCount = bibleEntries(category).size
                                     val categoryIcon = when (category) {
                                         "Characters" -> Icons.Filled.Person
@@ -3439,6 +3472,7 @@ class MainActivity : ComponentActivity() {
                                                         loreEntries = sourceFiles.filter { it.section == BookImportSection.LORE }.map(::entry),
                                                         researchEntries = sourceFiles.filter { it.section == BookImportSection.RESEARCH }.map(::entry),
                                                         planningEntries = sourceFiles.filter { it.section == BookImportSection.IDEA }.map(::entry),
+                                                        draftEntries = sourceFiles.filter { it.section == BookImportSection.DRAFT }.map(::entry),
                                                         author = metadata?.optString("author").orEmpty(),
                                                         series = metadata?.optString("series").orEmpty().ifBlank { overviewSeriesTitle.orEmpty() },
                                                         genre = metadata?.optString("genre").orEmpty(),
