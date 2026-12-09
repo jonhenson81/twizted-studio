@@ -3419,6 +3419,17 @@ class MainActivity : ComponentActivity() {
                                                             }.getOrNull()
                                                         }
                                                     }
+                                                    val importedAssetPaths = importedAssets.map { it.sourcePath }.toSet()
+                                                    val skippedAssets = scannedFiles.filter {
+                                                        it.section == BookImportSection.ASSET &&
+                                                            it.sizeBytes <= 10L * 1024L * 1024L && it.path !in importedAssetPaths
+                                                    }
+                                                    val notesWithAssetWarnings = if (skippedAssets.isEmpty()) notes else buildString {
+                                                        appendLine("[Import warning: These attachments were scanned but not copied because the download failed or the 40 MB total attachment limit was reached.]")
+                                                        skippedAssets.forEach { appendLine("${it.path} (${it.sizeBytes} bytes)") }
+                                                        appendLine()
+                                                        append(notes)
+                                                    }.take(50000)
                                                     val imported = ProjectData(
                                                         id = importedId,
                                                         title = bookTitle,
@@ -3433,7 +3444,7 @@ class MainActivity : ComponentActivity() {
                                                         genre = metadata?.optString("genre").orEmpty(),
                                                         synopsis = metadata?.optString("synopsis").orEmpty(),
                                                         status = "Draft",
-                                                        notes = notes
+                                                        notes = notesWithAssetWarnings
                                                     )
                                                     val completedImport = imported.copy(assets = importedAssets)
                                                     projects = projects + completedImport
