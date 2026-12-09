@@ -83,6 +83,10 @@ jobs:
         working-directory: android
         run: gradle testDebugUnitTest --no-daemon --stacktrace
 
+      - name: Run Android lint
+        working-directory: android
+        run: gradle lintDebug --no-daemon --stacktrace
+
       - name: Build Debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon --stacktrace
