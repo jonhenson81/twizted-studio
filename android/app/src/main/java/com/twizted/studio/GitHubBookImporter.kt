@@ -155,7 +155,7 @@ internal object GitHubBookImporter {
 
         return when {
             file in setOf("book.json", "metadata.json", "manifest.json") || (file == "readme.md" && folders.isEmpty()) -> BookImportSection.METADATA
-            file == "readme.md" && folders.any { it == "final-chapters" } -> BookImportSection.IDEA
+            file == "readme.md" && folders.any { it in setOf("final-chapters", "chapters", "episodes", "interludes") } -> BookImportSection.IDEA
             folders.any { it in setOf("characters", "cast", "character-profiles", "character_profiles") } -> BookImportSection.CHARACTER
             folders.any { it in setOf("locations", "location", "settings", "places", "world-locations", "hollow-station") } -> BookImportSection.LOCATION
             folders.any { it in setOf("reference-atlas", "reference_atlas") } &&
