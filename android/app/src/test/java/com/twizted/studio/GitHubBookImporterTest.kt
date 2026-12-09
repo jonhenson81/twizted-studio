@@ -59,6 +59,10 @@ class GitHubBookImporterTest {
             GitHubBookImporter.classify("12-REFERENCE-ATLAS/Origin-Earth-Map-Notes.md")
         )
         assertEquals(
+            BookImportSection.LORE,
+            GitHubBookImporter.classify("12-REFERENCE-ATLAS/README.md")
+        )
+        assertEquals(
             BookImportSection.IDEA,
             GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/05-Continuity/Timeline-and-Dates.md")
         )
