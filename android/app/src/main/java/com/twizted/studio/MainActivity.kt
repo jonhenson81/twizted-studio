@@ -1831,7 +1831,7 @@ class MainActivity : ComponentActivity() {
                                 OutlinedButton(onClick = { backupExportLauncher.launch("TwiztedStudio-Backup.json") }, modifier = Modifier.weight(1f)) { Text("Transfer backup", fontSize = 10.sp) }
                             }
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                Text("${draftBook.title}  ·  ${draftBook.chapters.size} chapters", color = Paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${draftBook.title}  ·  ${draftBook.chapters.size} chapters  ·  ${draftBook.draftEntries.size} imported drafts", color = Paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                 draftBook.chapters.forEachIndexed { index, item ->
                                     Surface(color = Color(0xE6191428), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2154,7 +2154,7 @@ class MainActivity : ComponentActivity() {
                                         "Characters" -> Icons.Filled.Person
                                         "Locations" -> Icons.Filled.Place
                                         "Lore" -> Icons.Filled.MenuBook
-                                        "Planning" -> Icons.Filled.EditNote
+                                        "Planning", "Drafts" -> Icons.Filled.EditNote
                                         else -> Icons.Filled.Science
                                     }
                                     FilterChip(
