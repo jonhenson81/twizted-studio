@@ -71,4 +71,41 @@ class GitHubBookImporterTest {
             GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/06-Revision-History/Revision-Log.md")
         )
     }
+    @Test
+    fun completeManuscriptAndPlanningRangesStayInTheirOwnSections() {
+        for (chapter in 1..20) {
+            val file = "11-MANUSCRIPT/BOOK-ONE-THE-HOLLOW-STATION/02-Final-Chapters/CH%03d-Final.md".format(chapter)
+            assertEquals(file, BookImportSection.CHAPTER, GitHubBookImporter.classify(file))
+        }
+        for (chapter in 1..36) {
+            val file = "11-MANUSCRIPT/BOOK-ONE-THE-HOLLOW-STATION/01-Chapters/CH%03d-Plan.md".format(chapter)
+            assertEquals(file, BookImportSection.IDEA, GitHubBookImporter.classify(file))
+        }
+    }
+
+    @Test
+    fun visualArchiveAndRepositoryIndexesAreKeptAsPlanningReferences() {
+        assertEquals(BookImportSection.IDEA, GitHubBookImporter.classify("13-VISUAL-ARCHIVE/Book-One-Illustration-and-Image-Placement-Plan.md"))
+        assertEquals(BookImportSection.IDEA, GitHubBookImporter.classify("13-VISUAL-ARCHIVE/README.md"))
+        assertEquals(BookImportSection.IDEA, GitHubBookImporter.classify("13-VISUAL-ARCHIVE/asset-register.md"))
+        assertEquals(BookImportSection.IDEA, GitHubBookImporter.classify("CANON-STATUS.md"))
+        assertEquals(BookImportSection.IDEA, GitHubBookImporter.classify("CHANGELOG.md"))
+        assertEquals(BookImportSection.IDEA, GitHubBookImporter.classify("MASTER-INDEX.md"))
+    }
+
+    @Test
+    fun interludesAreManuscriptMaterialAndRevisionReadmeIsNotADraft() {
+        assertEquals(BookImportSection.CHAPTER, GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/02-Interludes/Interlude-01.md"))
+        assertEquals(BookImportSection.IDEA, GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/06-Revision-History/README.md"))
+        assertEquals(BookImportSection.DRAFT, GitHubBookImporter.classify("11-MANUSCRIPT/BOOK-ONE/06-Revision-History/Revision-Log.md"))
+    }
+
+    @Test
+    fun repositoryUrlParsingSupportsNestedPathsAndGitSuffix() {
+        assertEquals("jonhenson81" to "the-unclaimed-story-bible",
+            GitHubBookImporter.parseRepositoryUrl("https://github.com/jonhenson81/the-unclaimed-story-bible/tree/main/00-PROJECT"))
+        assertEquals("owner" to "repo",
+            GitHubBookImporter.parseRepositoryUrl("github.com/owner/repo.git"))
+    }
+
 }
