@@ -1,3 +1,7 @@
 [submodule "core-cpp/llama.cpp"]
 	path = core-cpp/llama.cpp
 	url = https://github.com/ggml-org/llama.cpp
+
+[submodule "third_party/CoreAI"]
+	path = third_party/CoreAI
+	url = https://github.com/jonhenson81/CoreAI.git
