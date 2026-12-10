@@ -27,7 +27,53 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: false
+      - name: Checkout pinned llama.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: f6d944f6d5d3fd08e21414811d592a68d1f2c558
+          path: core-cpp/llama.cpp
+
+      - name: Require CoreAI repository read token
+        if: ${{ github.ref == 'refs/heads/feature/coreai-shared-inference-bridge-20261210' || (github.event_name == 'pull_request' && github.head_ref == 'feature/coreai-shared-inference-bridge-20261210') }}
+        env:
+          COREAI_READ_TOKEN: ${{ secrets.COREAI_READ_TOKEN }}
+        run: |
+          test -n "${COREAI_READ_TOKEN:-}" || { echo "::error::Add a read-only COREAI_READ_TOKEN repository secret to allow this app to check out the private shared CoreAI SDK."; exit 1; }
+
+      - name: Checkout pinned shared CoreAI SDK
+        if: ${{ github.ref == 'refs/heads/feature/coreai-shared-inference-bridge-20261210' || (github.event_name == 'pull_request' && github.head_ref == 'feature/coreai-shared-inference-bridge-20261210') }}
+        uses: actions/checkout@v4
+        with:
+          repository: jonhenson81/CoreAI
+          ref: 96aa465442f0cec842f7d037e4c17133f03bc488
+          path: third_party/CoreAI
+          token: ${{ secrets.COREAI_READ_TOKEN }}
+
+      - name: Checkout pinned llama.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: f6d944f6d5d3fd08e21414811d592a68d1f2c558
+          path: core-cpp/llama.cpp
+
+      - name: Require CoreAI repository read token
+        if: ${{ github.ref == 'refs/heads/feature/coreai-shared-inference-bridge-20261210' || (github.event_name == 'pull_request' && github.head_ref == 'feature/coreai-shared-inference-bridge-20261210') }}
+        env:
+          COREAI_READ_TOKEN: ${{ secrets.COREAI_READ_TOKEN }}
+        run: |
+          test -n "${COREAI_READ_TOKEN:-}" || { echo "::error::Add a read-only COREAI_READ_TOKEN repository secret to allow this app to check out the private shared CoreAI SDK."; exit 1; }
+
+      - name: Checkout pinned shared CoreAI SDK
+        if: ${{ github.ref == 'refs/heads/feature/coreai-shared-inference-bridge-20261210' || (github.event_name == 'pull_request' && github.head_ref == 'feature/coreai-shared-inference-bridge-20261210') }}
+        uses: actions/checkout@v4
+        with:
+          repository: jonhenson81/CoreAI
+          ref: 96aa465442f0cec842f7d037e4c17133f03bc488
+          path: third_party/CoreAI
+          token: ${{ secrets.COREAI_READ_TOKEN }}
+
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5

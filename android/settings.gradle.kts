@@ -6,4 +6,5 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "TwiztedStudio"
-include(":app")
+include(":app", ":coreai-sdk")
+project(":coreai-sdk").projectDir = file("../third_party/CoreAI/platforms/jvm/coreai-sdk")
