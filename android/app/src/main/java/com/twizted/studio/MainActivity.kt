@@ -12,6 +12,10 @@ import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.ComponentActivity
+import com.jonhenson81.coreai.CoreAIClient
+import com.jonhenson81.coreai.CoreAIContracts.InferenceRequest
+import com.jonhenson81.coreai.CoreAIContracts.Message as CoreAIMessage
+import java.util.UUID
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -497,6 +501,28 @@ class MainActivity : ComponentActivity() {
     external fun nativeEngineVersion(): String
     external fun nativeGenerate(modelPath: String, prompt: String, maxTokens: Int, threads: Int): String
     external fun nativeReleaseModel()
+
+    private val coreAiInferenceProvider by lazy {
+        TwiztedCoreAIInferenceProvider(::nativeGenerate)
+    }
+    private val coreAiClient by lazy {
+        CoreAIClient(
+            "com.twizted.studio",
+            "0.1.156",
+            CoreAIClient.Services(coreAiInferenceProvider, null, null, null, null, null, null)
+        )
+    }
+
+    private fun generateWithCoreAI(modelPath: String, prompt: String, maxTokens: Int): String {
+        val request = InferenceRequest(
+            modelPath,
+            listOf(CoreAIMessage("user", prompt)),
+            maxTokens,
+            0.65,
+            UUID.randomUUID().toString()
+        )
+        return coreAiClient.generate(request).toCompletableFuture().get().text
+    }
 
     private var incomingSharedModelUri by mutableStateOf<Uri?>(null)
 
@@ -2354,7 +2380,7 @@ class MainActivity : ComponentActivity() {
                                     showAiReplaceConfirm = false
                                     aiBusy = true
                                     val generated = withContext(Dispatchers.IO) {
-                                        runCatching { nativeGenerate(modelPath, request, aiMaxTokens, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
+                                        runCatching { generateWithCoreAI(modelPath, request, aiMaxTokens) }
                                             .getOrElse { "AI Core error: " + (it.localizedMessage ?: "generation failed") }
                                     }
                                     if (selectedProjectId == requestProjectId && selectedChapterId == requestChapterId && activeWritingView == requestWritingView && aiTaskMode == requestTaskMode) {
@@ -2494,7 +2520,7 @@ class MainActivity : ComponentActivity() {
                                             appendLine("Respond with practical, clearly structured ideas. For a broad revision, outline scope, affected chapters or story-bible areas, continuity risks, and a safe review sequence. Ask at most one essential clarifying question.")
                                         }
                                         val generated = withContext(Dispatchers.IO) {
-                                            runCatching { nativeGenerate(modelPath, request, 256, Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
+                                            runCatching { generateWithCoreAI(modelPath, request, 256) }
                                                 .getOrElse { "AI Core error: " + (it.localizedMessage ?: "generation failed") }
                                         }
                                         if (selectedProjectId == projectSnapshot.id) studioMessages = studioMessages + StudioMessage("assistant", generated)
