@@ -25,7 +25,7 @@ CoreAI is a private repository. A local checkout needs GitHub read access for
 the submodule. GitHub Actions needs a read-only fine-grained PAT secret named
 `COREAI_READ_TOKEN` with Contents: Read access to `jonhenson81/CoreAI`.
 The workflow checks out the exact reviewed CoreAI commit
-`96aa465442f0cec842f7d037e4c17133f03bc488`; it does not follow a moving branch.
+`c9cad48c2f647b95b894a04b32768be9210d22bc`; it does not follow a moving branch.
 Never put the token in source files, Gradle configuration, or app resources.
 
 The llama.cpp submodule remains independently pinned and is checked out
